@@ -91,4 +91,68 @@ impl Domain {
         // result
         Ok(dom)
     }
+
+    /// Build a face lookup map for matching boundary/interface faces to parent elements.
+    /// Key is sorted domain node ids; value is (element id, face nodes in outward CCW order).
+    /// Interior faces shared by two elements keep the last insertion (unused by surface matching).
+    pub fn build_face_map(&self) -> DomainFaceMap {
+        let mut face_map = DomainFaceMap::with_capacity(self.num_elem * 4);
+        for (eid, elem) in self.elem_node_id.iter().enumerate() {
+            match self.elem_type[eid] {
+                104 => {
+                    for face in TET4_FACES.iter() {
+                        let ordered: Vec<usize> = face.iter().map(|&li| elem[li]).collect();
+                        face_map.insert(face_key(&ordered), (eid, ordered));
+                    }
+                }
+                108 => {
+                    for face in HEX8_FACES.iter() {
+                        let ordered: Vec<usize> = face.iter().map(|&li| elem[li]).collect();
+                        face_map.insert(face_key(&ordered), (eid, ordered));
+                    }
+                }
+                _ => {}
+            }
+        }
+        face_map
+    }
+
+    /// Look up a domain face by unordered node ids.
+    /// Returns the parent element id and node ids in face CCW (outward) order.
+    pub fn find_face(face_map: &DomainFaceMap, domain_node_ids: &[usize]) -> Result<(usize, Vec<usize>), FEChemError> {
+        match face_map.get(&face_key(domain_node_ids)) {
+            Some((eid, ordered)) => Ok((*eid, ordered.clone())),
+            None => Err(FEChemError::BoundaryFaceNotFound {
+                nodes: domain_node_ids.to_vec(),
+            }),
+        }
+    }
 }
+
+/// Gmsh Tet4 face table (outward normals for positive-volume tets).
+const TET4_FACES: [[usize; 3]; 4] = [
+    [0, 2, 1],
+    [0, 1, 3],
+    [0, 3, 2],
+    [1, 2, 3],
+];
+
+/// Gmsh Hex8 face table (outward normals for positive-volume hexes).
+const HEX8_FACES: [[usize; 4]; 6] = [
+    [0, 3, 2, 1],
+    [0, 1, 5, 4],
+    [0, 4, 7, 3],
+    [1, 2, 6, 5],
+    [2, 3, 7, 6],
+    [4, 5, 6, 7],
+];
+
+/// Sorted node ids used as an unordered face key.
+fn face_key(nodes: &[usize]) -> Vec<usize> {
+    let mut key = nodes.to_vec();
+    key.sort_unstable();
+    key
+}
+
+/// Map from unordered face nodes -> (domain element id, ordered outward face nodes).
+pub type DomainFaceMap = HashMap<Vec<usize>, (usize, Vec<usize>)>;

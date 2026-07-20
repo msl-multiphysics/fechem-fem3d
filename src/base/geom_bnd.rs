@@ -81,6 +81,9 @@ impl Boundary {
         }
         bnd.num_node = bnd.node_bnd_mesh_id.len();
 
+        // face map for O(1) parent-element lookup
+        let face_map = dom.build_face_map();
+
         // get element data
         for &elem_mid in bnd.elem_bnd_mesh_id.iter() {
             // element type - copy from mesh
@@ -93,7 +96,7 @@ impl Boundary {
             for &node_mid in mesh_nid.iter() {
                 domain_node_ids.push(dom.node_mesh_dom_id[&node_mid]);
             }
-            let (dom_eid, ordered_dom_nids) = find_domain_face(dom, &domain_node_ids)?;
+            let (dom_eid, ordered_dom_nids) = Domain::find_face(&face_map, &domain_node_ids)?;
             let mut ordered_bnd_nids = Vec::with_capacity(ordered_dom_nids.len());
             for &dom_nid in ordered_dom_nids.iter() {
                 let mesh_nid = dom.node_dom_mesh_id[dom_nid];
@@ -116,56 +119,4 @@ impl Boundary {
         // result
         Ok(bnd)
     }
-}
-
-/// Gmsh Tet4 face table (outward normals for positive-volume tets).
-const TET4_FACES: [[usize; 3]; 4] = [
-    [0, 2, 1],
-    [0, 1, 3],
-    [0, 3, 2],
-    [1, 2, 3],
-];
-
-/// Gmsh Hex8 face table (outward normals for positive-volume hexes).
-const HEX8_FACES: [[usize; 4]; 6] = [
-    [0, 3, 2, 1],
-    [0, 1, 5, 4],
-    [0, 4, 7, 3],
-    [1, 2, 6, 5],
-    [2, 3, 7, 6],
-    [4, 5, 6, 7],
-];
-
-/// Find a domain element face matching `domain_node_ids`.
-/// Returns the parent element id and node ids in face CCW (outward) order.
-fn find_domain_face(dom: &Domain, domain_node_ids: &[usize]) -> Result<(usize, Vec<usize>), FEChemError> {
-    let face_set: HashSet<usize> = domain_node_ids.iter().copied().collect();
-
-    for (eid, elem) in dom.elem_node_id.iter().enumerate() {
-        match dom.elem_type[eid] {
-            104 => {
-                for face in TET4_FACES.iter() {
-                    let ordered: Vec<usize> = face.iter().map(|&li| elem[li]).collect();
-                    let ordered_set: HashSet<usize> = ordered.iter().copied().collect();
-                    if ordered_set == face_set {
-                        return Ok((eid, ordered));
-                    }
-                }
-            }
-            108 => {
-                for face in HEX8_FACES.iter() {
-                    let ordered: Vec<usize> = face.iter().map(|&li| elem[li]).collect();
-                    let ordered_set: HashSet<usize> = ordered.iter().copied().collect();
-                    if ordered_set == face_set {
-                        return Ok((eid, ordered));
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    Err(FEChemError::BoundaryFaceNotFound {
-        nodes: domain_node_ids.to_vec(),
-    })
 }

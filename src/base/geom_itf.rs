@@ -88,6 +88,10 @@ impl Interface {
         }
         itf.num_node = itf.node_itf_mesh_id.len();
 
+        // face maps for O(1) parent-element lookup on each side
+        let face_map1 = dom1.build_face_map();
+        let face_map2 = dom2.build_face_map();
+
         // get element data
         for &elem_mid in itf.elem_itf_mesh_id.iter() {
             // element type - copy from mesh
@@ -101,7 +105,7 @@ impl Interface {
             for &node_mid in mesh_nid.iter() {
                 domain1_node_ids.push(dom1.node_mesh_dom_id[&node_mid]);
             }
-            let (dom1_eid, ordered_dom1_nids) = find_domain_face(dom1, &domain1_node_ids)?;
+            let (dom1_eid, ordered_dom1_nids) = Domain::find_face(&face_map1, &domain1_node_ids)?;
             let mut ordered_itf1_nids = Vec::with_capacity(ordered_dom1_nids.len());
             for &dom_nid in ordered_dom1_nids.iter() {
                 let mesh_nid = dom1.node_dom_mesh_id[dom_nid];
@@ -113,7 +117,7 @@ impl Interface {
             for &node_mid in mesh_nid.iter() {
                 domain2_node_ids.push(dom2.node_mesh_dom_id[&node_mid]);
             }
-            let (dom2_eid, ordered_dom2_nids) = find_domain_face(dom2, &domain2_node_ids)?;
+            let (dom2_eid, ordered_dom2_nids) = Domain::find_face(&face_map2, &domain2_node_ids)?;
             let mut ordered_itf2_nids = Vec::with_capacity(ordered_dom2_nids.len());
             for &dom_nid in ordered_dom2_nids.iter() {
                 let mesh_nid = dom2.node_dom_mesh_id[dom_nid];
@@ -142,56 +146,4 @@ impl Interface {
         // result
         Ok(itf)
     }
-}
-
-/// Gmsh Tet4 face table (outward normals for positive-volume tets).
-const TET4_FACES: [[usize; 3]; 4] = [
-    [0, 2, 1],
-    [0, 1, 3],
-    [0, 3, 2],
-    [1, 2, 3],
-];
-
-/// Gmsh Hex8 face table (outward normals for positive-volume hexes).
-const HEX8_FACES: [[usize; 4]; 6] = [
-    [0, 3, 2, 1],
-    [0, 1, 5, 4],
-    [0, 4, 7, 3],
-    [1, 2, 6, 5],
-    [2, 3, 7, 6],
-    [4, 5, 6, 7],
-];
-
-/// Find a domain element face matching `domain_node_ids`.
-/// Returns the parent element id and node ids in face CCW (outward) order.
-fn find_domain_face(dom: &Domain, domain_node_ids: &[usize]) -> Result<(usize, Vec<usize>), FEChemError> {
-    let face_set: HashSet<usize> = domain_node_ids.iter().copied().collect();
-
-    for (eid, elem) in dom.elem_node_id.iter().enumerate() {
-        match dom.elem_type[eid] {
-            104 => {
-                for face in TET4_FACES.iter() {
-                    let ordered: Vec<usize> = face.iter().map(|&li| elem[li]).collect();
-                    let ordered_set: HashSet<usize> = ordered.iter().copied().collect();
-                    if ordered_set == face_set {
-                        return Ok((eid, ordered));
-                    }
-                }
-            }
-            108 => {
-                for face in HEX8_FACES.iter() {
-                    let ordered: Vec<usize> = face.iter().map(|&li| elem[li]).collect();
-                    let ordered_set: HashSet<usize> = ordered.iter().copied().collect();
-                    if ordered_set == face_set {
-                        return Ok((eid, ordered));
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    Err(FEChemError::BoundaryFaceNotFound {
-        nodes: domain_node_ids.to_vec(),
-    })
 }
