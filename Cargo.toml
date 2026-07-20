@@ -18,3 +18,31 @@ panic = "abort"
 [profile.dev.package.faer]
 opt-level = 3
 
+[[example]]
+name = "quickstart"
+path = "examples/quickstart.rs"
+
+[[example]]
+name = "heat_func"
+path = "examples/heat/heat_func.rs"
+
+[[example]]
+name = "heat_multi"
+path = "examples/heat/heat_multi.rs"
+
+[[example]]
+name = "heat_gmsh"
+path = "examples/heat/heat_gmsh.rs"
+
+[[example]]
+name = "mass_react"
+path = "examples/mass/mass_react.rs"
+
+[[example]]
+name = "flow_duct"
+path = "examples/flow/flow_duct.rs"
+
+[[example]]
+name = "heat_time"
+path = "examples/heat/heat_time.rs"
+
