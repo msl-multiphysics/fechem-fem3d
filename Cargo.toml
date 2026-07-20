@@ -1,0 +1,20 @@
+[package]
+name = "fechem_fem3d"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+faer = "0.24.0"
+faer_gmres = "0.5.0"
+itertools = "0.13"
+thiserror = "1"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+[profile.dev.package.faer]
+opt-level = 3
+
