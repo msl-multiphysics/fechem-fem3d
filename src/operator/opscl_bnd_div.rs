@@ -69,10 +69,10 @@ impl OperatorBase for OpSclBndDivergence {
             for qid in 0..num_quad {
                 let den = den_scl.compute_quad_unknown_boundary(bnd, itgbnd, eid, qid);
                 let (vel_x, vel_y, vel_z) = vel_vec.compute_quad(vars, eid, qid, t);
-                // reverse the inward normal stored in the jacobian
-                let normal_x = -jac_mat[qid][0][2];
-                let normal_y = -jac_mat[qid][1][2];
-                let normal_z = -jac_mat[qid][2][2];
+                // outward normal stored in the jacobian (third column = ta × tb)
+                let normal_x = jac_mat[qid][0][2];
+                let normal_y = jac_mat[qid][1][2];
+                let normal_z = jac_mat[qid][2][2];
                 let flux = den * (vel_x * normal_x + vel_y * normal_y + vel_z * normal_z);
                 let coeff = factor * quad_w[qid] * flux;
                 for v in 0..num_node {

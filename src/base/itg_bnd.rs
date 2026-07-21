@@ -24,7 +24,8 @@ pub struct IntegralBoundary {
     pub quad_gny: Vec<Vec<Vec<f64>>>, // [e][q][v] -> gradient of shape function wrt y
     pub quad_gnz: Vec<Vec<Vec<f64>>>, // [e][q][v] -> gradient of shape function wrt z
 
-    // Jacobian matrix (completed 3x3: columns = ta, tb, n=ta×tb)
+    // Jacobian matrix (completed 3x3: columns = ta, tb, outward n=ta×tb)
+
     pub jac_mat: Vec<Vec<[[f64; 3]; 3]>>, // [e][q][i][j] -> Jacobian matrix
     pub jac_inv: Vec<Vec<[[f64; 3]; 3]>>, // [e][q][i][j] -> inverse Jacobian matrix
     pub jac_met: Vec<Vec<[[f64; 3]; 3]>>, // [e][q][i][j] -> metric tensor
@@ -117,7 +118,7 @@ impl IntegralBoundary {
                     dzdb += dndb[i] * node_z[i];
                 }
 
-                // n = ta × tb
+                // outward n = ta × tb (faces are outward-ordered)
                 let nx = dyda * dzdb - dzda * dydb;
                 let ny = dzda * dxdb - dxda * dzdb;
                 let nz = dxda * dydb - dyda * dxdb;

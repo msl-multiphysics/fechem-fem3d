@@ -68,10 +68,10 @@ impl OperatorBase for OpVecBndPressure {
             for qid in 0..num_quad {
                 let pres = pres_scl.compute_quad(vars, eid, qid, t);
                 let coeff = factor * quad_w[qid] * pres;
-                // reverse the inward normal stored in the jacobian
-                let normal_x = -jac_mat[qid][0][2];
-                let normal_y = -jac_mat[qid][1][2];
-                let normal_z = -jac_mat[qid][2][2];
+                // outward normal stored in the jacobian (third column = ta × tb)
+                let normal_x = jac_mat[qid][0][2];
+                let normal_y = jac_mat[qid][1][2];
+                let normal_z = jac_mat[qid][2][2];
                 for v in 0..num_node {
                     bx_loc[v] += coeff * normal_x * quad_n[qid][v];
                     by_loc[v] += coeff * normal_y * quad_n[qid][v];
