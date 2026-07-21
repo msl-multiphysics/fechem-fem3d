@@ -14,8 +14,8 @@ use std::collections::HashMap;
 /// Boundaries:
 /// 0 - left boundary; -x (1.0 m x 1.0 m)
 /// 1 - right boundary; +x (1.0 m x 1.0 m)
-/// 2 - back boundary; -y (1.0 m x 1.0 m)
-/// 3 - front boundary; +y (1.0 m x 1.0 m)
+/// 2 - front boundary; -y (1.0 m x 1.0 m)
+/// 3 - back boundary; +y (1.0 m x 1.0 m)
 /// 4 - bottom boundary; -z (1.0 m x 1.0 m)
 /// 5 - top boundary; +z (1.0 m x 1.0 m)
 ///
@@ -59,12 +59,12 @@ fn main() -> Result<(), FEChemError> {
 
     // geometry
     // if using new_from_bounds, the domain is region 0
-    // the left, right, back, front, bottom, and top boundaries are regions 0-5
+    // the left, right, front, back, bottom, and top boundaries are regions 0-5
     let dom = vars.add_dom(0)?;
     let bnd_l = vars.add_bnd(dom, 0)?;  // left
     let bnd_r = vars.add_bnd(dom, 1)?;  // right
-    let bnd_k = vars.add_bnd(dom, 2)?;  // back
-    let bnd_f = vars.add_bnd(dom, 3)?;  // front
+    let bnd_f = vars.add_bnd(dom, 2)?;  // front
+    let bnd_k = vars.add_bnd(dom, 3)?;  // back
     let bnd_b = vars.add_bnd(dom, 4)?;  // bottom
     let bnd_t = vars.add_bnd(dom, 5)?;  // top
 
@@ -101,10 +101,10 @@ fn main() -> Result<(), FEChemError> {
     let mflx_b_l = vars.add_sclbnd_con(bnd_l, 0.0, "".to_string())?;  // molar flux
     let conc_a_r = vars.add_sclbnd_con(bnd_r, 1.0, "".to_string())?;  // concentration
     let conc_b_r = vars.add_sclbnd_con(bnd_r, 0.0, "".to_string())?;  // concentration
-    let mflx_a_k = vars.add_sclbnd_con(bnd_k, 0.0, "".to_string())?;  // molar flux
-    let mflx_b_k = vars.add_sclbnd_con(bnd_k, 0.0, "".to_string())?;  // molar flux
     let mflx_a_f = vars.add_sclbnd_con(bnd_f, 0.0, "".to_string())?;  // molar flux
     let mflx_b_f = vars.add_sclbnd_con(bnd_f, 0.0, "".to_string())?;  // molar flux
+    let mflx_a_k = vars.add_sclbnd_con(bnd_k, 0.0, "".to_string())?;  // molar flux
+    let mflx_b_k = vars.add_sclbnd_con(bnd_k, 0.0, "".to_string())?;  // molar flux
     let mflx_a_b = vars.add_sclbnd_con(bnd_b, 0.0, "".to_string())?;  // molar flux
     let mflx_b_b = vars.add_sclbnd_con(bnd_b, 0.0, "".to_string())?;  // molar flux
     let conc_a_t = vars.add_sclbnd_con(bnd_t, 0.0, "".to_string())?;  // concentration
@@ -122,10 +122,10 @@ fn main() -> Result<(), FEChemError> {
     phys.add_mflx_bnd(1, bnd_l, mflx_b_l);  // arguments: component, boundary, mflx
     phys.add_conc_bnd(0, bnd_r, conc_a_r);  // arguments: component, boundary, conc
     phys.add_conc_bnd(1, bnd_r, conc_b_r);  // arguments: component, boundary, conc
-    phys.add_mflx_bnd(0, bnd_k, mflx_a_k);  // arguments: component, boundary, mflx
-    phys.add_mflx_bnd(1, bnd_k, mflx_b_k);  // arguments: component, boundary, mflx
     phys.add_mflx_bnd(0, bnd_f, mflx_a_f);  // arguments: component, boundary, mflx
     phys.add_mflx_bnd(1, bnd_f, mflx_b_f);  // arguments: component, boundary, mflx
+    phys.add_mflx_bnd(0, bnd_k, mflx_a_k);  // arguments: component, boundary, mflx
+    phys.add_mflx_bnd(1, bnd_k, mflx_b_k);  // arguments: component, boundary, mflx
     phys.add_mflx_bnd(0, bnd_b, mflx_a_b);  // arguments: component, boundary, mflx
     phys.add_mflx_bnd(1, bnd_b, mflx_b_b);  // arguments: component, boundary, mflx
     phys.add_conc_bnd(0, bnd_t, conc_a_t);  // arguments: component, boundary, conc

@@ -13,8 +13,8 @@ use std::fs::create_dir_all;
 /// Boundaries:
 /// 0 - left boundary; -x (1.0 m x 0.2 m)
 /// 1 - right boundary; +x (1.0 m x 0.2 m)
-/// 2 - back boundary; -y (1.0 m x 1.0 m)
-/// 3 - front boundary; +y (1.0 m x 1.0 m)
+/// 2 - front boundary; -y (1.0 m x 1.0 m)
+/// 3 - back boundary; +y (1.0 m x 1.0 m)
 /// 4 - bottom boundary; -z (1.0 m x 0.2 m)
 /// 5 - top boundary; +z (1.0 m x 0.2 m)
 ///
@@ -47,8 +47,8 @@ fn main() -> Result<(), FEChemError> {
     let dom = vars.add_dom(0)?;
     let bnd_l = vars.add_bnd(dom, 0)?;  // left
     let bnd_r = vars.add_bnd(dom, 1)?;  // right
-    let bnd_k = vars.add_bnd(dom, 2)?;  // back
-    let bnd_f = vars.add_bnd(dom, 3)?;  // front
+    let bnd_f = vars.add_bnd(dom, 2)?;  // front
+    let bnd_k = vars.add_bnd(dom, 3)?;  // back
     let bnd_b = vars.add_bnd(dom, 4)?;  // bottom
     let bnd_t = vars.add_bnd(dom, 5)?;  // top
 
@@ -75,8 +75,8 @@ fn main() -> Result<(), FEChemError> {
     // arguments: boundary, value_x, value_y, value_z, output_file
     let vel_l = vars.add_vecbnd_con(bnd_l, 0.0, 0.0, 0.0, "".to_string())?;  // velocity
     let vel_r = vars.add_vecbnd_con(bnd_r, 0.0, 0.0, 0.0, "".to_string())?;  // velocity
-    let vel_k = vars.add_vecbnd_con(bnd_k, 0.0, 0.0, 0.0, "".to_string())?;  // velocity
     let vel_f = vars.add_vecbnd_con(bnd_f, 0.0, 0.0, 0.0, "".to_string())?;  // velocity
+    let vel_k = vars.add_vecbnd_con(bnd_k, 0.0, 0.0, 0.0, "".to_string())?;  // velocity
     let vel_b = vars.add_vecbnd_con(bnd_b, 0.0, 0.0, 0.0, "".to_string())?;  // velocity
     let vel_t = vars.add_vecbnd_con(bnd_t, 4.0e-4, 0.0, 0.0, "".to_string())?;  // velocity
 
@@ -88,8 +88,8 @@ fn main() -> Result<(), FEChemError> {
     phys.add_flow_dom(dom, vel, pres, den, visc, fce);  // arguments: domain, vel, pres, den, visc, fce
     phys.add_vel_bnd(bnd_l, vel_l);  // arguments: boundary, vel
     phys.add_vel_bnd(bnd_r, vel_r);  // arguments: boundary, vel
-    phys.add_vel_bnd(bnd_k, vel_k);  // arguments: boundary, vel
     phys.add_vel_bnd(bnd_f, vel_f);  // arguments: boundary, vel
+    phys.add_vel_bnd(bnd_k, vel_k);  // arguments: boundary, vel
     phys.add_vel_bnd(bnd_b, vel_b);  // arguments: boundary, vel
     phys.add_vel_bnd(bnd_t, vel_t);  // arguments: boundary, vel
     phys.set_pres_ref(dom, 0, 0.0);  // arguments: domain, point_index, pres

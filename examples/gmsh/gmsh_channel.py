@@ -9,8 +9,8 @@ import gmsh
 # 2 - outlet
 # 3 - left wall
 # 4 - right wall
-# 5 - back   (y = 0)
-# 6 - front  (y = depth)
+# 5 - front  (y = 0)
+# 6 - back   (y = depth)
 #
 # Domains
 # 1 - domain
@@ -112,9 +112,9 @@ loop = gmsh.model.geo.addCurveLoop(curves)
 surface = gmsh.model.geo.addPlaneSurface([loop])
 
 # extrude in +y to form the 3D tube
-# out[0] = front surface, out[1] = volume, out[2:] = lateral faces (curve order)
+# out[0] = back surface, out[1] = volume, out[2:] = lateral faces (curve order)
 out = gmsh.model.geo.extrude([(2, surface)], 0.0, depth, 0.0)
-front = out[0][1]
+back = out[0][1]
 volume = out[1][1]
 sides = [out[2 + i][1] for i in range(len(curves))]
 
@@ -128,8 +128,8 @@ gmsh.model.addPhysicalGroup(2, [sides[-1]], 1)  # inlet
 gmsh.model.addPhysicalGroup(2, [sides[3]], 2)  # outlet
 gmsh.model.addPhysicalGroup(2, sides[:3], 3)  # left wall
 gmsh.model.addPhysicalGroup(2, sides[4:7], 4)  # right wall
-gmsh.model.addPhysicalGroup(2, [surface], 5)  # back  (y = 0)
-gmsh.model.addPhysicalGroup(2, [front], 6)  # front (y = depth)
+gmsh.model.addPhysicalGroup(2, [surface], 5)  # front (y = 0)
+gmsh.model.addPhysicalGroup(2, [back], 6)  # back  (y = depth)
 gmsh.model.addPhysicalGroup(3, [volume], 1)  # domain
 
 # generate mesh

@@ -16,8 +16,8 @@ use std::fs::create_dir_all;
 /// 1 - outlet
 /// 2 - left wall
 /// 3 - right wall
-/// 4 - back wall (y = 0 m)
-/// 5 - front wall (y = 0.2 m)
+/// 4 - front wall (y = 0 m)
+/// 5 - back wall (y = 0.2 m)
 ///
 /// Properties:
 /// dom_0 - density (rho = 1000.0 kg m-3)
@@ -49,8 +49,8 @@ fn main() -> Result<(), FEChemError> {
     let bnd_o = vars.add_bnd(dom, 1)?;  // outlet
     let bnd_l = vars.add_bnd(dom, 2)?;  // left wall
     let bnd_r = vars.add_bnd(dom, 3)?;  // right wall
-    let bnd_k = vars.add_bnd(dom, 4)?;  // back wall
-    let bnd_f = vars.add_bnd(dom, 5)?;  // front wall
+    let bnd_f = vars.add_bnd(dom, 4)?;  // front wall
+    let bnd_k = vars.add_bnd(dom, 5)?;  // back wall
 
     // unknown domain vectors
     // arguments: domain, initial_value_x, initial_value_y, initial_value_z, output_file
@@ -76,8 +76,8 @@ fn main() -> Result<(), FEChemError> {
     let vel_i = vars.add_vecbnd_con(bnd_i, 0.1/f64::sqrt(2.0), 0.0, 0.1/f64::sqrt(2.0), "".to_string())?;  // velocity
     let vel_l = vars.add_vecbnd_con(bnd_l, 0.0, 0.0, 0.0, "".to_string())?;  // velocity
     let vel_r = vars.add_vecbnd_con(bnd_r, 0.0, 0.0, 0.0, "".to_string())?;  // velocity
-    let vel_k = vars.add_vecbnd_con(bnd_k, 0.0, 0.0, 0.0, "".to_string())?;  // velocity
     let vel_f = vars.add_vecbnd_con(bnd_f, 0.0, 0.0, 0.0, "".to_string())?;  // velocity
+    let vel_k = vars.add_vecbnd_con(bnd_k, 0.0, 0.0, 0.0, "".to_string())?;  // velocity
 
     // constant boundary scalars
     // arguments: boundary, value, output_file
@@ -93,8 +93,8 @@ fn main() -> Result<(), FEChemError> {
     phys.add_pres_bnd(bnd_o, pres_o);  // arguments: boundary, pres
     phys.add_vel_bnd(bnd_l, vel_l);  // arguments: boundary, vel
     phys.add_vel_bnd(bnd_r, vel_r);  // arguments: boundary, vel
-    phys.add_vel_bnd(bnd_k, vel_k);  // arguments: boundary, vel
     phys.add_vel_bnd(bnd_f, vel_f);  // arguments: boundary, vel
+    phys.add_vel_bnd(bnd_k, vel_k);  // arguments: boundary, vel
 
     // physics solver
     // arguments: max_iter, tol, damping_factor

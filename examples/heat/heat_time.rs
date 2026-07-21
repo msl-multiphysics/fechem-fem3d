@@ -13,8 +13,8 @@ use std::fs::create_dir_all;
 /// Boundaries:
 /// 0 - left boundary; -x (1.0 m x 1.0 m)
 /// 1 - right boundary; +x (1.0 m x 1.0 m)
-/// 2 - back boundary; -y (1.0 m x 1.0 m)
-/// 3 - front boundary; +y (1.0 m x 1.0 m)
+/// 2 - front boundary; -y (1.0 m x 1.0 m)
+/// 3 - back boundary; +y (1.0 m x 1.0 m)
 /// 4 - bottom boundary; -z (1.0 m x 1.0 m)
 /// 5 - top boundary; +z (1.0 m x 1.0 m)
 ///
@@ -46,12 +46,12 @@ fn main() -> Result<(), FEChemError> {
 
     // geometry
     // if using new_from_bounds, the domain is region 0
-    // the left, right, back, front, bottom, and top boundaries are regions 0-5
+    // the left, right, front, back, bottom, and top boundaries are regions 0-5
     let dom = vars.add_dom(0)?;
     let bnd_l = vars.add_bnd(dom, 0)?;  // left
     let bnd_r = vars.add_bnd(dom, 1)?;  // right
-    let bnd_k = vars.add_bnd(dom, 2)?;  // back
-    let bnd_f = vars.add_bnd(dom, 3)?;  // front
+    let bnd_f = vars.add_bnd(dom, 2)?;  // front
+    let bnd_k = vars.add_bnd(dom, 3)?;  // back
     let bnd_b = vars.add_bnd(dom, 4)?;  // bottom
     let bnd_t = vars.add_bnd(dom, 5)?;  // top
 
@@ -72,8 +72,8 @@ fn main() -> Result<(), FEChemError> {
     // arguments: boundary, value, output_file
     let hflx_l = vars.add_sclbnd_con(bnd_l, 50.0, "".to_string())?;
     let temp_r = vars.add_sclbnd_con(bnd_r, 300.0, "".to_string())?;
-    let hflx_k = vars.add_sclbnd_con(bnd_k, 0.0, "".to_string())?;
-    let temp_f = vars.add_sclbnd_con(bnd_f, 300.0, "".to_string())?;
+    let hflx_f = vars.add_sclbnd_con(bnd_f, 0.0, "".to_string())?;
+    let temp_k = vars.add_sclbnd_con(bnd_k, 300.0, "".to_string())?;
     let hflx_b = vars.add_sclbnd_con(bnd_b, 0.0, "".to_string())?;
     let temp_t = vars.add_sclbnd_con(bnd_t, 400.0, "".to_string())?;
 
@@ -85,8 +85,8 @@ fn main() -> Result<(), FEChemError> {
     phys.add_heat_dom(dom, temp, vlcp, cond, hsrc);  // arguments: domain, T, rho * cp, k, Q
     phys.add_hflx_bnd(bnd_l, hflx_l);  // arguments: boundary, q
     phys.add_temp_bnd(bnd_r, temp_r);  // arguments: boundary, T
-    phys.add_hflx_bnd(bnd_k, hflx_k);  // arguments: boundary, q
-    phys.add_temp_bnd(bnd_f, temp_f);  // arguments: boundary, T
+    phys.add_hflx_bnd(bnd_f, hflx_f);  // arguments: boundary, q
+    phys.add_temp_bnd(bnd_k, temp_k);  // arguments: boundary, T
     phys.add_hflx_bnd(bnd_b, hflx_b);  // arguments: boundary, q
     phys.add_temp_bnd(bnd_t, temp_t);  // arguments: boundary, T
 

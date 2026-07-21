@@ -5,8 +5,8 @@ import gmsh
 # Boundaries
 # 1 - left   (-x)
 # 2 - right  (+x)
-# 3 - back   (-y)
-# 4 - front  (+y)
+# 3 - front  (-y)
+# 4 - back   (+y)
 # 5 - bottom (-z)
 # 6 - top    (+z)
 #
@@ -31,34 +31,34 @@ p8 = gmsh.model.geo.addPoint(0.0, 1.0, 1.0, size, 8)
 
 # create curves
 # bottom (z = 0)
-c1 = gmsh.model.geo.addLine(p1, p2, 1)   # back
+c1 = gmsh.model.geo.addLine(p1, p2, 1)   # front
 c2 = gmsh.model.geo.addLine(p2, p3, 2)   # right
-c3 = gmsh.model.geo.addLine(p3, p4, 3)   # front
+c3 = gmsh.model.geo.addLine(p3, p4, 3)   # back
 c4 = gmsh.model.geo.addLine(p4, p1, 4)   # left
 # top (z = 1)
-c5 = gmsh.model.geo.addLine(p5, p6, 5)   # back
+c5 = gmsh.model.geo.addLine(p5, p6, 5)   # front
 c6 = gmsh.model.geo.addLine(p6, p7, 6)   # right
-c7 = gmsh.model.geo.addLine(p7, p8, 7)   # front
+c7 = gmsh.model.geo.addLine(p7, p8, 7)   # back
 c8 = gmsh.model.geo.addLine(p8, p5, 8)   # left
 # vertical
-c9 = gmsh.model.geo.addLine(p1, p5, 9)   # back-left
-c10 = gmsh.model.geo.addLine(p2, p6, 10) # back-right
-c11 = gmsh.model.geo.addLine(p3, p7, 11) # front-right
-c12 = gmsh.model.geo.addLine(p4, p8, 12) # front-left
+c9 = gmsh.model.geo.addLine(p1, p5, 9)   # front-left
+c10 = gmsh.model.geo.addLine(p2, p6, 10) # front-right
+c11 = gmsh.model.geo.addLine(p3, p7, 11) # back-right
+c12 = gmsh.model.geo.addLine(p4, p8, 12) # back-left
 
 # create loops (outward normals)
 l1 = gmsh.model.geo.addCurveLoop([-c4, c12, c8, -c9], 1)       # left   (-x)
 l2 = gmsh.model.geo.addCurveLoop([c2, c11, -c6, -c10], 2)      # right  (+x)
-l3 = gmsh.model.geo.addCurveLoop([c1, c10, -c5, -c9], 3)       # back   (-y)
-l4 = gmsh.model.geo.addCurveLoop([-c3, c11, c7, -c12], 4)      # front  (+y)
+l3 = gmsh.model.geo.addCurveLoop([c1, c10, -c5, -c9], 3)       # front  (-y)
+l4 = gmsh.model.geo.addCurveLoop([-c3, c11, c7, -c12], 4)      # back   (+y)
 l5 = gmsh.model.geo.addCurveLoop([-c4, -c3, -c2, -c1], 5)      # bottom (-z)
 l6 = gmsh.model.geo.addCurveLoop([c5, c6, c7, c8], 6)          # top    (+z)
 
 # create surfaces
 s1 = gmsh.model.geo.addPlaneSurface([l1], 1)  # left
 s2 = gmsh.model.geo.addPlaneSurface([l2], 2)  # right
-s3 = gmsh.model.geo.addPlaneSurface([l3], 3)  # back
-s4 = gmsh.model.geo.addPlaneSurface([l4], 4)  # front
+s3 = gmsh.model.geo.addPlaneSurface([l3], 3)  # front
+s4 = gmsh.model.geo.addPlaneSurface([l4], 4)  # back
 s5 = gmsh.model.geo.addPlaneSurface([l5], 5)  # bottom
 s6 = gmsh.model.geo.addPlaneSurface([l6], 6)  # top
 
@@ -74,8 +74,8 @@ gmsh.model.geo.synchronize()
 # for a single domain, the FEChem indices are the gmsh indices minus 1
 gmsh.model.addPhysicalGroup(2, [s1], 1)  # left   - 1
 gmsh.model.addPhysicalGroup(2, [s2], 2)  # right  - 2
-gmsh.model.addPhysicalGroup(2, [s3], 3)  # back   - 3
-gmsh.model.addPhysicalGroup(2, [s4], 4)  # front  - 4
+gmsh.model.addPhysicalGroup(2, [s3], 3)  # front  - 3
+gmsh.model.addPhysicalGroup(2, [s4], 4)  # back   - 4
 gmsh.model.addPhysicalGroup(2, [s5], 5)  # bottom - 5
 gmsh.model.addPhysicalGroup(2, [s6], 6)  # top    - 6
 gmsh.model.addPhysicalGroup(3, [v1], 1)  # domain - 1

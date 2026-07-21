@@ -5,22 +5,22 @@ use std::fs::create_dir_all;
 /// Run with: `cargo run --release --example heat_multi`
 ///
 /// Geometry:
-/// Cubic domain with lower-back-left and upper-front-right corner cuboids.
+/// Cubic domain with lower-front-left and upper-back-right corner cuboids.
 ///
 /// Domains:
 /// 0 - middle domain
-/// 1 - lower-back-left cuboid (0.75 m x 0.25 m x 0.25 m)
-/// 2 - upper-front-right cuboid (0.75 m x 0.25 m x 0.25 m)
+/// 1 - lower-front-left cuboid (0.75 m x 0.25 m x 0.25 m)
+/// 2 - upper-back-right cuboid (0.75 m x 0.25 m x 0.25 m)
 ///
 /// Boundaries:
-/// 0 - lower-back-left outer (left + back + bottom)
-/// 1 - middle outer (bottom + back + right)
-/// 2 - upper-front-right outer (right + front + top)
-/// 3 - middle outer (top + front + left)
+/// 0 - lower-front-left outer (left + front + bottom)
+/// 1 - middle outer (bottom + front + right)
+/// 2 - upper-back-right outer (right + back + top)
+/// 3 - middle outer (top + back + left)
 ///
 /// Interfaces:
-/// 4 - lower-back-left interface (between dom_0 and dom_1)
-/// 5 - upper-front-right interface (between dom_0 and dom_2)
+/// 4 - lower-front-left interface (between dom_0 and dom_1)
+/// 5 - upper-back-right interface (between dom_0 and dom_2)
 ///
 /// Properties:
 /// dom_0 - thermal conductivity (k = 0.5 W m-1 K-1)
@@ -54,14 +54,14 @@ fn main() -> Result<(), FEChemError> {
     // subtract 1 to get FEChem domain and boundary indices
     // for interfaces, the order of the domains does not matter
     let dom_m = vars.add_dom(0)?;  // middle
-    let dom_l = vars.add_dom(1)?;  // lower-back-left
-    let dom_u = vars.add_dom(2)?;  // upper-front-right
-    let bnd_l = vars.add_bnd(dom_l, 0)?;  // lower-back-left outer
-    let bnd_m1 = vars.add_bnd(dom_m, 1)?;  // middle outer (bottom + back + right)
-    let bnd_u = vars.add_bnd(dom_u, 2)?;  // upper-front-right outer
-    let bnd_m2 = vars.add_bnd(dom_m, 3)?;  // middle outer (top + front + left)
-    let itf_lm = vars.add_itf(dom_l, dom_m, 4)?;  // lower-back-left interface
-    let itf_um = vars.add_itf(dom_u, dom_m, 5)?;  // upper-front-right interface
+    let dom_l = vars.add_dom(1)?;  // lower-front-left
+    let dom_u = vars.add_dom(2)?;  // upper-back-right
+    let bnd_l = vars.add_bnd(dom_l, 0)?;  // lower-front-left outer
+    let bnd_m1 = vars.add_bnd(dom_m, 1)?;  // middle outer (bottom + front + right)
+    let bnd_u = vars.add_bnd(dom_u, 2)?;  // upper-back-right outer
+    let bnd_m2 = vars.add_bnd(dom_m, 3)?;  // middle outer (top + back + left)
+    let itf_lm = vars.add_itf(dom_l, dom_m, 4)?;  // lower-front-left interface
+    let itf_um = vars.add_itf(dom_u, dom_m, 5)?;  // upper-back-right interface
 
     // unknown domain scalars
     // arguments: domain, initial_value, output_file

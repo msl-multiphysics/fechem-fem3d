@@ -9,8 +9,8 @@ import gmsh
 # 4 - top solid
 # 5 - bottom solid-channel interface
 # 6 - top solid-channel interface
-# 7 - channel back  (y = 0)
-# 8 - channel front (y = depth)
+# 7 - channel front (y = 0)
+# 8 - channel back  (y = depth)
 #
 # Domains
 # 1 - channel
@@ -83,22 +83,22 @@ s2 = gmsh.model.geo.addPlaneSurface([l2], 2)
 s3 = gmsh.model.geo.addPlaneSurface([l3], 3)
 
 # extrude all regions in +y
-# for each surface: [front, volume, sides...] in curve-loop order
+# for each surface: [back, volume, sides...] in curve-loop order
 # shared interface sides keep a single surface tag across regions
 out = gmsh.model.geo.extrude([(2, s1), (2, s2), (2, s3)], 0.0, depth, 0.0)
 
 # channel: 12 boundary curves
-channel_front = out[0][1]
+channel_back = out[0][1]
 channel_vol = out[1][1]
 channel_sides = [out[2 + i][1] for i in range(12)]
 
 # bottom solid: 8 boundary curves
-bottom_front = out[14][1]
+bottom_back = out[14][1]
 bottom_vol = out[15][1]
 bottom_sides = [out[16 + i][1] for i in range(8)]
 
 # top solid: 8 boundary curves
-top_front = out[24][1]
+top_back = out[24][1]
 top_vol = out[25][1]
 top_sides = [out[26 + i][1] for i in range(8)]
 
@@ -110,12 +110,12 @@ gmsh.model.geo.synchronize()
 # for a single domain, the FEChem indices are the gmsh indices minus 1
 gmsh.model.addPhysicalGroup(2, [channel_sides[11]], 1)  # inlet
 gmsh.model.addPhysicalGroup(2, [channel_sides[5]], 2)  # outlet
-gmsh.model.addPhysicalGroup(2, bottom_sides[5:8] + [s2, bottom_front], 3)  # bottom solid
-gmsh.model.addPhysicalGroup(2, top_sides[5:8] + [s3, top_front], 4)  # top solid
+gmsh.model.addPhysicalGroup(2, bottom_sides[5:8] + [s2, bottom_back], 3)  # bottom solid
+gmsh.model.addPhysicalGroup(2, top_sides[5:8] + [s3, top_back], 4)  # top solid
 gmsh.model.addPhysicalGroup(2, channel_sides[0:5], 5)  # bottom solid-channel interface
 gmsh.model.addPhysicalGroup(2, channel_sides[6:11], 6)  # top solid-channel interface
-gmsh.model.addPhysicalGroup(2, [s1], 7)  # channel back  (y = 0)
-gmsh.model.addPhysicalGroup(2, [channel_front], 8)  # channel front (y = depth)
+gmsh.model.addPhysicalGroup(2, [s1], 7)  # channel front (y = 0)
+gmsh.model.addPhysicalGroup(2, [channel_back], 8)  # channel back  (y = depth)
 gmsh.model.addPhysicalGroup(3, [channel_vol], 1)  # channel
 gmsh.model.addPhysicalGroup(3, [bottom_vol], 2)  # bottom solid
 gmsh.model.addPhysicalGroup(3, [top_vol], 3)  # top solid

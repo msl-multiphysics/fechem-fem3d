@@ -5,8 +5,8 @@ import gmsh
 # Boundaries
 # 1 - left   (-x)
 # 2 - right  (+x)
-# 3 - back   (-y)
-# 4 - front  (+y)
+# 3 - front  (-y)
+# 4 - back   (+y)
 # 5 - bottom (-z)
 # 6 - top    (+z)
 #
@@ -44,9 +44,9 @@ l1 = gmsh.model.geo.addCurveLoop([c1, c3, c2, c4], 1)
 s1 = gmsh.model.geo.addPlaneSurface([l1], 1)
 
 # extrude in +y
-# out[0] = front surface, out[1] = volume, out[2:] = lateral faces (curve order)
+# out[0] = back surface, out[1] = volume, out[2:] = lateral faces (curve order)
 out = gmsh.model.geo.extrude([(2, s1)], 0.0, depth, 0.0)
-front = out[0][1]
+back = out[0][1]
 volume = out[1][1]
 sides = [out[2 + i][1] for i in range(4)]  # left, bottom, right, top
 
@@ -58,8 +58,8 @@ gmsh.model.geo.synchronize()
 # for a single domain, the FEChem indices are the gmsh indices minus 1
 gmsh.model.addPhysicalGroup(2, [sides[0]], 1)  # left   - 1
 gmsh.model.addPhysicalGroup(2, [sides[2]], 2)  # right  - 2
-gmsh.model.addPhysicalGroup(2, [s1], 3)  # back   - 3
-gmsh.model.addPhysicalGroup(2, [front], 4)  # front  - 4
+gmsh.model.addPhysicalGroup(2, [s1], 3)  # front  - 3
+gmsh.model.addPhysicalGroup(2, [back], 4)  # back   - 4
 gmsh.model.addPhysicalGroup(2, [sides[1]], 5)  # bottom - 5
 gmsh.model.addPhysicalGroup(2, [sides[3]], 6)  # top    - 6
 gmsh.model.addPhysicalGroup(3, [volume], 1)  # domain - 1
@@ -73,7 +73,7 @@ gmsh.model.addPhysicalGroup(3, [volume], 1)  # domain - 1
 # distance from each mesh location to the six boundary surfaces
 distance_field = gmsh.model.mesh.field.add("Distance")
 gmsh.model.mesh.field.setNumbers(
-    distance_field, "SurfacesList", [sides[0], sides[2], s1, front, sides[1], sides[3]]
+    distance_field, "SurfacesList", [sides[0], sides[2], s1, back, sides[1], sides[3]]
 )
 gmsh.model.mesh.field.setNumber(distance_field, "Sampling", 200)  # boundary sample points
 
