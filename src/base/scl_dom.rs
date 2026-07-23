@@ -536,30 +536,70 @@ impl ScalarDomain {
 pub fn update_function_scldom(vars: &mut Variables, scldom_id: usize, t: f64) {
     // skip if not function type
     let scldom = &vars.scl_dom[scldom_id]; // immutable borrow
-    let (func, scldom_ids) = match &scldom.scl_type {
-        ScalarDomainType::Function { func, scldom_ids } => (func, scldom_ids),
+    match &scldom.scl_type {
+        ScalarDomainType::Function { func, scldom_ids } => {
+            // initialize value vector
+            let dom = &vars.dom[scldom.dom_id];
+            let mut node_value = Vec::with_capacity(dom.num_node);
+
+            // evaluate function on node points
+            for nid in 0..dom.num_node {
+                let mut val = Vec::new();
+                for &scldom_id in scldom_ids {
+                    let scldom_sub = &vars.scl_dom[scldom_id];
+                    let val_sub = scldom_sub.node_value[nid];
+                    val.push(val_sub);
+                }
+                let value = func(t, &val);
+                node_value.push(value);
+            }
+
+            // update node values
+            let scldom = &mut vars.scl_dom[scldom_id]; // mutable borrow
+            scldom.node_value = node_value;
+        }
+        ScalarDomainType::FunctionExtend { func, scldom_ids, vecdom_ids } => {
+            // initialize value vector
+            let dom = &vars.dom[scldom.dom_id];
+            let mut node_value = Vec::with_capacity(dom.num_node);
+
+            // evaluate at nodes; gradients are zero (no element context for VTU / node dumps)
+            for nid in 0..dom.num_node {
+                let xyz = [dom.node_x[nid], dom.node_y[nid], dom.node_z[nid]];
+
+                let mut val = Vec::new();
+                let mut scl_grad = Vec::new();
+                for &dep_scldom_id in scldom_ids {
+                    let scldom_sub = &vars.scl_dom[dep_scldom_id];
+                    val.push(scldom_sub.node_value[nid]);
+                    scl_grad.push([0.0, 0.0, 0.0]);
+                }
+
+                let mut vec_val = Vec::new();
+                let mut vec_grad_arr = Vec::new();
+                for &dep_vecdom_id in vecdom_ids {
+                    let dep = &vars.vec_dom[dep_vecdom_id];
+                    vec_val.push([dep.node_value_x[nid], dep.node_value_y[nid], dep.node_value_z[nid]]);
+                    vec_grad_arr.push([[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]);
+                }
+                let mut vec_grad_ref = Vec::new();
+                for grad in &vec_grad_arr {
+                    let grad_x: &[[f64; 3]] = std::slice::from_ref(&grad[0]);
+                    let grad_y: &[[f64; 3]] = std::slice::from_ref(&grad[1]);
+                    let grad_z: &[[f64; 3]] = std::slice::from_ref(&grad[2]);
+                    vec_grad_ref.push([grad_x, grad_y, grad_z]);
+                }
+
+                let value = func(t, xyz, &val, &vec_val, &scl_grad, &vec_grad_ref);
+                node_value.push(value);
+            }
+
+            // update node values
+            let scldom = &mut vars.scl_dom[scldom_id]; // mutable borrow
+            scldom.node_value = node_value;
+        }
         _ => {
             return;
         }
-    };
-
-    // initialize value vector
-    let dom = &vars.dom[scldom.dom_id];
-    let mut node_value = Vec::with_capacity(dom.num_node);
-
-    // evaluate function on node points
-    for nid in 0..dom.num_node {
-        let mut val = Vec::new();
-        for &scldom_id in scldom_ids {
-            let scldom_sub = &vars.scl_dom[scldom_id];
-            let val_sub = scldom_sub.node_value[nid];
-            val.push(val_sub);
-        }
-        let value = func(t, &val);
-        node_value.push(value);
     }
-
-    // update node values
-    let scldom = &mut vars.scl_dom[scldom_id]; // mutable borrow
-    scldom.node_value = node_value;
 }

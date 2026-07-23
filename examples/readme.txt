@@ -51,3 +51,7 @@ Mass and Momentum Transfer
 
 Heat, Mass, and Momentum Transfer
 - heatmassflow_lid.rs : lid-driven cavity flow with a reaction and heat transfer
+
+Method of Manufactured Solutions (examples/mms/)
+- Registered in Cargo.toml; run e.g. `cargo run --release --example mms_heat_steady`
+- See examples/mms/readme.txt for the full list and manufactured fields

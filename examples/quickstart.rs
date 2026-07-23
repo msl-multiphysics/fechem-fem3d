@@ -37,7 +37,7 @@ fn main() -> Result<(), FEChemError> {
     // mesh and variables
     // new_from_bounds - create hexahedral mesh from bounding box
     // arguments: x_min, y_min, z_min, x_max, y_max, z_max, num_elem_x, num_elem_y, num_elem_z
-    let mut vars = Variables::new_from_bounds(0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 20, 20, 20)?;
+    let mut vars = Variables::new_from_bounds(0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 64, 64, 64)?;
 
     // geometry
     // if using new_from_bounds, the domain is region 0
@@ -83,7 +83,7 @@ fn main() -> Result<(), FEChemError> {
     phys.add_hflx_bnd(bnd_b, hflx_b);  // arguments: boundary, q
     phys.add_temp_bnd(bnd_t, temp_t);  // arguments: boundary, T
 
-    let linsolve = SolverLu::new(1)?;
+    let linsolve = SolverLu::new(4)?;
     phys.solve(&mut vars, Box::new(linsolve), 10, 1e-3, 1.0)?;
 
     Ok(())

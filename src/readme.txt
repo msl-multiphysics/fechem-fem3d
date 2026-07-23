@@ -45,6 +45,22 @@ Base
 - write_csv: writes scalar and vector values to CSV files
 - write_vtu: writes scalar and vector values to VTU files
 
+Field types are registered through Variables helpers:
+- *_con     : constant value
+- *_fun     : function of time and unknown scalar values
+- *_funext  : spatially extended function (includes [x, y, z]; domain funext also
+              receives dependent vectors and gradients); used for manufactured
+              sources, body forces, and spatially varying boundary data
+- *_unk     : unknown field (solved for)
+
+Domain funext callbacks are evaluated at quadrature points during assembly.
+Boundary funext is evaluated at quadrature points for weak BCs (e.g. Neumann)
+and at nodes via update_function for strong Dirichlet BCs (node_value).
+SteadyBase and TransientBase call update_function before each matrix assembly
+so Function / FunctionExtend Dirichlet data stays consistent with the unknowns.
+Supported funext entry points: add_scldom_funext, add_vecdom_funext,
+add_sclbnd_funext, add_vecbnd_funext.
+
 Operator
 --------
 Operator names use the form op + field type + location + term. For example,

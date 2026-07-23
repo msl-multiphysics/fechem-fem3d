@@ -18,6 +18,12 @@ pub enum VectorDomainType {
         func: Box<dyn Fn(f64, &[f64]) -> (f64, f64, f64) + Send + Sync>,  // function of unknown scalars only
         scldom_ids: Vec<usize>,
     },
+    FunctionExtend {
+        // t, [x, y, z], &[scl], &[[vec_x, vec_y, vec_z]], &[[scl_gx, scl_gy, scl_gz]], &[[vec_xgx, vec_xgy, vec_xgz], [vec_ygx, vec_ygy, vec_ygz], [vec_zgx, vec_zgy, vec_zgz]] -> (value_x, value_y, value_z)
+        func: Box<dyn Fn(f64, [f64; 3], &[f64], &[[f64; 3]], &[[f64; 3]], &[[&[[f64; 3]]; 3]]) -> (f64, f64, f64) + Send + Sync>,
+        scldom_ids: Vec<usize>,
+        vecdom_ids: Vec<usize>,
+    },
     Unknown {
         start: usize,
     },
@@ -127,6 +133,47 @@ impl VectorDomain {
         Ok(vecdom)
     }
 
+    pub fn new_from_funcext(vecdom_id: usize, dom: &Domain, value_func: Box<dyn Fn(f64, [f64; 3], &[f64], &[[f64; 3]], &[[f64; 3]], &[[&[[f64; 3]]; 3]]) -> (f64, f64, f64) + Send + Sync>, scldom_ids: Vec<usize>, vecdom_ids: Vec<usize>, file_path: String) -> Result<VectorDomain, FEChemError> {
+        // create struct
+        let mut vecdom = VectorDomain::default();
+        vecdom.vecdom_id = vecdom_id;
+        vecdom.dom_id = dom.dom_id;
+
+        // non-constant properties are evaluated at quadrature points
+        // these will be updated only when writing
+        vecdom.vec_type = VectorDomainType::FunctionExtend {
+            func: value_func,
+            scldom_ids: scldom_ids,
+            vecdom_ids: vecdom_ids,
+        };
+        vecdom.node_dir = vec![false; dom.num_node];
+        vecdom.node_value_x = vec![0.0; dom.num_node];
+        vecdom.node_value_y = vec![0.0; dom.num_node];
+        vecdom.node_value_z = vec![0.0; dom.num_node];
+        vecdom.node_value_prev_x = vec![0.0; dom.num_node];
+        vecdom.node_value_prev_y = vec![0.0; dom.num_node];
+        vecdom.node_value_prev_z = vec![0.0; dom.num_node];
+
+        // set outputs if file path is not empty
+        if file_path == "" {
+            vecdom.file_name = String::new();
+            vecdom.file_type = String::new();
+        } else {
+            let parts: Vec<&str> = file_path.split('.').collect();
+            if parts.len() < 2 {
+                return Err(FEChemError::InvalidOutputPath {
+                    caller: "VectorDomain::new_from_funcext".to_string(),
+                    file_path,
+                });
+            }
+            vecdom.file_name = parts[0..parts.len() - 1].join(".");
+            vecdom.file_type = parts[parts.len() - 1].to_string();
+        }
+
+        // result
+        Ok(vecdom)
+    }
+
     pub fn new_from_unknown(vecdom_id: usize, dom: &Domain, value_init_x: f64, value_init_y: f64, value_init_z: f64, file_path: String) -> Result<VectorDomain, FEChemError> {
         // create struct
         let mut vecdom = VectorDomain::default();
@@ -211,6 +258,46 @@ impl VectorDomain {
                 // evaluate function
                 return func(t, &val);
             }
+            VectorDomainType::FunctionExtend { func, scldom_ids, vecdom_ids } => {
+                // get domain
+                let dom = &vars.dom[self.dom_id];
+                let itgdom = &vars.itg_dom[self.dom_id];
+
+                // quadrature point coordinates
+                let xyz = [itgdom.quad_x[eid][qid], itgdom.quad_y[eid][qid], itgdom.quad_z[eid][qid]];
+
+                // vector values and gradients
+                let mut vec_val = Vec::new();
+                let mut vec_grad_arr = Vec::new();
+                let mut vec_grad_ref = Vec::new();
+                for &vecdom_id in vecdom_ids {
+                    let vecdom = &vars.vec_dom[vecdom_id];
+                    let (vec_x, vec_y, vec_z) = vecdom.compute_quad_unknown_domain(dom, itgdom, eid, qid);
+                    vec_val.push([vec_x, vec_y, vec_z]);
+                    let grad = vecdom.compute_quad_grad_unknown_domain(dom, itgdom, eid, qid);
+                    vec_grad_arr.push(grad);
+                }
+                for grad in &vec_grad_arr {
+                    let grad_x: &[[f64; 3]] = std::slice::from_ref(&grad[0]);
+                    let grad_y: &[[f64; 3]] = std::slice::from_ref(&grad[1]);
+                    let grad_z: &[[f64; 3]] = std::slice::from_ref(&grad[2]);
+                    vec_grad_ref.push([grad_x, grad_y, grad_z]);
+                }
+
+                // get scalar values and gradients
+                let mut val = Vec::new();
+                let mut scl_grad = Vec::new();
+                for &scldom_id in scldom_ids {
+                    let scldom_sub = &vars.scl_dom[scldom_id];
+                    let val_sub = scldom_sub.compute_quad_unknown_domain(dom, itgdom, eid, qid);
+                    val.push(val_sub);
+                    let grad_sub = scldom_sub.compute_quad_grad_unknown_domain(dom, itgdom, eid, qid);
+                    scl_grad.push(grad_sub);
+                }
+
+                // evaluate function
+                return func(t, xyz, &val, &vec_val, &scl_grad, &vec_grad_ref);
+            }
         }
     }
 
@@ -293,6 +380,86 @@ impl VectorDomain {
                 }
                 [grad_x, grad_y, grad_z]
             }
+            VectorDomainType::FunctionExtend { .. } => {
+                let dom = &vars.dom[self.dom_id];
+                let itgdom = &vars.itg_dom[self.dom_id];
+                let num_node = dom.elem_node[eid];
+                let mut grad_x = [0.0, 0.0, 0.0];
+                let mut grad_y = [0.0, 0.0, 0.0];
+                let mut grad_z = [0.0, 0.0, 0.0];
+                for v in 0..num_node {
+                    let nid = dom.elem_node_id[eid][v];
+                    let (value_x, value_y, value_z) = self.compute_node(vars, nid, eid, qid, t);
+                    let gnx = itgdom.quad_gnx[eid][qid][v];
+                    let gny = itgdom.quad_gny[eid][qid][v];
+                    let gnz = itgdom.quad_gnz[eid][qid][v];
+                    grad_x[0] += gnx * value_x;
+                    grad_x[1] += gny * value_x;
+                    grad_x[2] += gnz * value_x;
+                    grad_y[0] += gnx * value_y;
+                    grad_y[1] += gny * value_y;
+                    grad_y[2] += gnz * value_y;
+                    grad_z[0] += gnx * value_z;
+                    grad_z[1] += gny * value_z;
+                    grad_z[2] += gnz * value_z;
+                }
+                [grad_x, grad_y, grad_z]
+            }
+        }
+    }
+
+    fn compute_node(&self, vars: &Variables, nid: usize, eid: usize, qid: usize, t: f64) -> (f64, f64, f64) {
+        // evaluate vector at a mesh node (for reconstructing property gradients)
+        match &self.vec_type {
+            VectorDomainType::Constant { value_x, value_y, value_z } => {
+                (*value_x, *value_y, *value_z)
+            }
+            VectorDomainType::Unknown { .. } => {
+                (self.node_value_x[nid], self.node_value_y[nid], self.node_value_z[nid])
+            }
+            VectorDomainType::Function { func, scldom_ids } => {
+                let mut val = Vec::new();
+                for &scldom_id in scldom_ids {
+                    let scldom_sub = &vars.scl_dom[scldom_id];
+                    val.push(scldom_sub.node_value[nid]);
+                }
+                func(t, &val)
+            }
+            VectorDomainType::FunctionExtend { func, scldom_ids, vecdom_ids } => {
+                // get domain
+                let dom = &vars.dom[self.dom_id];
+                let itgdom = &vars.itg_dom[self.dom_id];
+                let xyz = [dom.node_x[nid], dom.node_y[nid], dom.node_z[nid]];
+
+                // vector values at the node; gradients are element-wise (P1)
+                let mut vec_val = Vec::new();
+                let mut vec_grad_arr = Vec::new();
+                let mut vec_grad_ref = Vec::new();
+                for &vecdom_id in vecdom_ids {
+                    let vecdom = &vars.vec_dom[vecdom_id];
+                    vec_val.push([vecdom.node_value_x[nid], vecdom.node_value_y[nid], vecdom.node_value_z[nid]]);
+                    let grad = vecdom.compute_quad_grad_unknown_domain(dom, itgdom, eid, qid);
+                    vec_grad_arr.push(grad);
+                }
+                for grad in &vec_grad_arr {
+                    let grad_x: &[[f64; 3]] = std::slice::from_ref(&grad[0]);
+                    let grad_y: &[[f64; 3]] = std::slice::from_ref(&grad[1]);
+                    let grad_z: &[[f64; 3]] = std::slice::from_ref(&grad[2]);
+                    vec_grad_ref.push([grad_x, grad_y, grad_z]);
+                }
+
+                // scalar values at the node; gradients are element-wise (P1)
+                let mut val = Vec::new();
+                let mut scl_grad = Vec::new();
+                for &scldom_id in scldom_ids {
+                    let scldom_sub = &vars.scl_dom[scldom_id];
+                    val.push(scldom_sub.node_value[nid]);
+                    let grad_sub = scldom_sub.compute_quad_grad_unknown_domain(dom, itgdom, eid, qid);
+                    scl_grad.push(grad_sub);
+                }
+
+                func(t, xyz, &val, &vec_val, &scl_grad, &vec_grad_ref)
+            }
         }
     }
 
@@ -337,6 +504,46 @@ impl VectorDomain {
 
                 // evaluate function
                 return func(t_prev, &val);
+            }
+            VectorDomainType::FunctionExtend { func, scldom_ids, vecdom_ids } => {
+                // get domain
+                let dom = &vars.dom[self.dom_id];
+                let itgdom = &vars.itg_dom[self.dom_id];
+
+                // quadrature point coordinates
+                let xyz = [itgdom.quad_x[eid][qid], itgdom.quad_y[eid][qid], itgdom.quad_z[eid][qid]];
+
+                // vector values and gradients
+                let mut vec_val = Vec::new();
+                let mut vec_grad_arr = Vec::new();
+                let mut vec_grad_ref = Vec::new();
+                for &vecdom_id in vecdom_ids {
+                    let vecdom = &vars.vec_dom[vecdom_id];
+                    let (vec_x, vec_y, vec_z) = vecdom.compute_quad_unknown_domain_prev(dom, itgdom, eid, qid);
+                    vec_val.push([vec_x, vec_y, vec_z]);
+                    let grad = vecdom.compute_quad_grad_unknown_domain_prev(dom, itgdom, eid, qid);
+                    vec_grad_arr.push(grad);
+                }
+                for grad in &vec_grad_arr {
+                    let grad_x: &[[f64; 3]] = std::slice::from_ref(&grad[0]);
+                    let grad_y: &[[f64; 3]] = std::slice::from_ref(&grad[1]);
+                    let grad_z: &[[f64; 3]] = std::slice::from_ref(&grad[2]);
+                    vec_grad_ref.push([grad_x, grad_y, grad_z]);
+                }
+
+                // get scalar values and gradients
+                let mut val = Vec::new();
+                let mut scl_grad = Vec::new();
+                for &scldom_id in scldom_ids {
+                    let scldom_sub = &vars.scl_dom[scldom_id];
+                    let val_sub = scldom_sub.compute_quad_unknown_domain_prev(dom, itgdom, eid, qid);
+                    val.push(val_sub);
+                    let grad_sub = scldom_sub.compute_quad_grad_unknown_domain_prev(dom, itgdom, eid, qid);
+                    scl_grad.push(grad_sub);
+                }
+
+                // evaluate function
+                return func(t_prev, xyz, &val, &vec_val, &scl_grad, &vec_grad_ref);
             }
         }
     }
@@ -418,34 +625,82 @@ impl VectorDomain {
 pub fn update_function_vecdom(vars: &mut Variables, vecdom_id: usize, t: f64) {
     // skip if not function type
     let vecdom = &vars.vec_dom[vecdom_id]; // immutable borrow
-    let (func, scldom_ids) = match &vecdom.vec_type {
-        VectorDomainType::Function { func, scldom_ids } => (func, scldom_ids),
-        _ => { return; }
-    };
+    match &vecdom.vec_type {
+        VectorDomainType::Function { func, scldom_ids } => {
+            // initialize value vector
+            let dom = &vars.dom[vecdom.dom_id];
+            let mut node_value_x = Vec::with_capacity(dom.num_node);
+            let mut node_value_y = Vec::with_capacity(dom.num_node);
+            let mut node_value_z = Vec::with_capacity(dom.num_node);
 
-    // initialize value vector
-    let dom = &vars.dom[vecdom.dom_id];
-    let mut node_value_x = Vec::with_capacity(dom.num_node);
-    let mut node_value_y = Vec::with_capacity(dom.num_node);
-    let mut node_value_z = Vec::with_capacity(dom.num_node);
+            // evaluate function on node points
+            for nid in 0..dom.num_node {
+                let mut val = Vec::new();
+                for &scldom_id in scldom_ids {
+                    let scldom_sub = &vars.scl_dom[scldom_id];
+                    let val_sub = scldom_sub.node_value[nid];
+                    val.push(val_sub);
+                }
+                let (value_x, value_y, value_z) = func(t, &val);
+                node_value_x.push(value_x);
+                node_value_y.push(value_y);
+                node_value_z.push(value_z);
+            }
 
-    // evaluate function on node points
-    for nid in 0..dom.num_node {
-        let mut val = Vec::new();
-        for &scldom_id in scldom_ids {
-            let scldom_sub = &vars.scl_dom[scldom_id];
-            let val_sub = scldom_sub.node_value[nid];
-            val.push(val_sub);
+            // update node values
+            let vecdom = &mut vars.vec_dom[vecdom_id]; // mutable borrow
+            vecdom.node_value_x = node_value_x;
+            vecdom.node_value_y = node_value_y;
+            vecdom.node_value_z = node_value_z;
         }
-        let (value_x, value_y, value_z) = func(t, &val);
-        node_value_x.push(value_x);
-        node_value_y.push(value_y);
-        node_value_z.push(value_z);
-    }
+        VectorDomainType::FunctionExtend { func, scldom_ids, vecdom_ids } => {
+            // initialize value vector
+            let dom = &vars.dom[vecdom.dom_id];
+            let mut node_value_x = Vec::with_capacity(dom.num_node);
+            let mut node_value_y = Vec::with_capacity(dom.num_node);
+            let mut node_value_z = Vec::with_capacity(dom.num_node);
 
-    // update node values
-    let vecdom = &mut vars.vec_dom[vecdom_id]; // mutable borrow
-    vecdom.node_value_x = node_value_x;
-    vecdom.node_value_y = node_value_y;
-    vecdom.node_value_z = node_value_z;
+            // evaluate at nodes; gradients are zero (no element context for VTU / node dumps)
+            for nid in 0..dom.num_node {
+                let xyz = [dom.node_x[nid], dom.node_y[nid], dom.node_z[nid]];
+
+                let mut val = Vec::new();
+                let mut scl_grad = Vec::new();
+                for &scldom_id in scldom_ids {
+                    let scldom_sub = &vars.scl_dom[scldom_id];
+                    val.push(scldom_sub.node_value[nid]);
+                    scl_grad.push([0.0, 0.0, 0.0]);
+                }
+
+                let mut vec_val = Vec::new();
+                let mut vec_grad_arr = Vec::new();
+                for &dep_vecdom_id in vecdom_ids {
+                    let dep = &vars.vec_dom[dep_vecdom_id];
+                    vec_val.push([dep.node_value_x[nid], dep.node_value_y[nid], dep.node_value_z[nid]]);
+                    vec_grad_arr.push([[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]);
+                }
+                let mut vec_grad_ref = Vec::new();
+                for grad in &vec_grad_arr {
+                    let grad_x: &[[f64; 3]] = std::slice::from_ref(&grad[0]);
+                    let grad_y: &[[f64; 3]] = std::slice::from_ref(&grad[1]);
+                    let grad_z: &[[f64; 3]] = std::slice::from_ref(&grad[2]);
+                    vec_grad_ref.push([grad_x, grad_y, grad_z]);
+                }
+
+                let (value_x, value_y, value_z) = func(t, xyz, &val, &vec_val, &scl_grad, &vec_grad_ref);
+                node_value_x.push(value_x);
+                node_value_y.push(value_y);
+                node_value_z.push(value_z);
+            }
+
+            // update node values
+            let vecdom = &mut vars.vec_dom[vecdom_id]; // mutable borrow
+            vecdom.node_value_x = node_value_x;
+            vecdom.node_value_y = node_value_y;
+            vecdom.node_value_z = node_value_z;
+        }
+        _ => {
+            return;
+        }
+    }
 }

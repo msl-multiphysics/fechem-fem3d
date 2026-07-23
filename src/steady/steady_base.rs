@@ -95,6 +95,8 @@ pub trait SteadyBase {
         // make initial assembly of A and b
         // this will be used in the iteration and for finding the sparsity pattern
         // assume that sparsity pattern does not change during the iteration
+        // update function fields (Dirichlet node_value, VTU dumps) before assembly
+        vars.update_function(0.0);
         self.assemble_matrix(vars, &mut a_triplet, &mut b_vec);
         let a_pair: Vec<Pair<usize, usize>> = a_triplet.iter().map(|t| Pair::new(t.row, t.col)).collect();
         let (symbolic, argsort) = SymbolicSparseColMat::try_new_from_indices(mat_size, mat_size, &a_pair)
@@ -125,6 +127,7 @@ pub trait SteadyBase {
             a_triplet = Vec::with_capacity(num_triplet);  // reset A
             b_vec = Col::zeros(mat_size);  // reset b
             vars.update_unknown(&x_damp_new);
+            vars.update_function(0.0);
             self.assemble_matrix(vars, &mut a_triplet, &mut b_vec);
             let a_vals: Vec<f64> = a_triplet.iter().map(|t| t.val).collect();
             a_mat = SparseColMat::new_from_argsort(symbolic.clone(), &argsort, &a_vals)

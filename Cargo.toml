@@ -17,3 +17,35 @@ panic = "abort"
 
 [profile.dev.package.faer]
 opt-level = 3
+
+[[example]]
+name = "mms_heat_steady"
+path = "examples/mms/mms_heat_steady.rs"
+
+[[example]]
+name = "mms_heat_time"
+path = "examples/mms/mms_heat_time.rs"
+
+[[example]]
+name = "mms_mass_steady"
+path = "examples/mms/mms_mass_steady.rs"
+
+[[example]]
+name = "mms_flow_steady"
+path = "examples/mms/mms_flow_steady.rs"
+
+[[example]]
+name = "mms_heatflow_steady"
+path = "examples/mms/mms_heatflow_steady.rs"
+
+[[example]]
+name = "mms_massflow_steady"
+path = "examples/mms/mms_massflow_steady.rs"
+
+[[example]]
+name = "mms_heatmass_steady"
+path = "examples/mms/mms_heatmass_steady.rs"
+
+[[example]]
+name = "mms_heatmassflow_steady"
+path = "examples/mms/mms_heatmassflow_steady.rs"

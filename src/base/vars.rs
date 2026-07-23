@@ -254,6 +254,35 @@ impl Variables {
         Ok(sclbnd_id)
     }
 
+    pub fn add_sclbnd_funext(&mut self, bnd_id: usize, value_func: Box<dyn Fn(f64, [f64; 3], &[f64]) -> f64 + Send + Sync>, scldom_ids: Vec<usize>, file_path: String) -> Result<usize, FEChemError> {
+        if bnd_id >= self.bnd.len() {
+            return Err(FEChemError::InvalidBndId {
+                caller: "Variables::add_sclbnd_funext".to_string(),
+                bnd_id,
+                num_bnd: self.bnd.len(),
+            });
+        }
+        for &scldom_id in &scldom_ids {
+            if scldom_id >= self.scl_dom.len() {
+                return Err(FEChemError::InvalidSclDomId {
+                    caller: "Variables::add_sclbnd_funext".to_string(),
+                    scldom_id,
+                    num_scldom: self.scl_dom.len(),
+                });
+            }
+            if !matches!(self.scl_dom[scldom_id].scl_type, ScalarDomainType::Unknown { .. }) {
+                return Err(FEChemError::InvalidSclDomType {
+                    caller: "Variables::add_sclbnd_funext".to_string(),
+                    scldom_id,
+                });
+            }
+        }
+        let sclbnd_id = self.scl_bnd.len();
+        let sclbnd = ScalarBoundary::new_from_funcext(sclbnd_id, &self.bnd[bnd_id], value_func, scldom_ids, file_path)?;
+        self.scl_bnd.push(sclbnd);
+        Ok(sclbnd_id)
+    }
+
     pub fn add_sclitf_con(&mut self, itf_id: usize, value_const: f64, file_path: String) -> Result<usize, FEChemError> {
         if itf_id >= self.itf.len() {
             return Err(FEChemError::InvalidItfId {
@@ -339,6 +368,50 @@ impl Variables {
         Ok(vecdom_id)
     }
 
+    pub fn add_vecdom_funext(&mut self, dom_id: usize, value_func: Box<dyn Fn(f64, [f64; 3], &[f64], &[[f64; 3]], &[[f64; 3]], &[[&[[f64; 3]]; 3]]) -> (f64, f64, f64) + Send + Sync>, scldom_ids: Vec<usize>, vecdom_ids: Vec<usize>, file_path: String) -> Result<usize, FEChemError> {
+        if dom_id >= self.dom.len() {
+            return Err(FEChemError::InvalidDomId {
+                caller: "Variables::add_vecdom_funext".to_string(),
+                dom_id,
+                num_dom: self.dom.len(),
+            });
+        }
+        for &scldom_id in &scldom_ids {
+            if scldom_id >= self.scl_dom.len() {
+                return Err(FEChemError::InvalidSclDomId {
+                    caller: "Variables::add_vecdom_funext".to_string(),
+                    scldom_id,
+                    num_scldom: self.scl_dom.len(),
+                });
+            }
+            if !matches!(self.scl_dom[scldom_id].scl_type, ScalarDomainType::Unknown { .. }) {
+                return Err(FEChemError::InvalidSclDomType {
+                    caller: "Variables::add_vecdom_funext".to_string(),
+                    scldom_id,
+                });
+            }
+        }
+        for &vecdom_id in &vecdom_ids {
+            if vecdom_id >= self.vec_dom.len() {
+                return Err(FEChemError::InvalidVecDomId {
+                    caller: "Variables::add_vecdom_funext".to_string(),
+                    vecdom_id,
+                    num_vecdom: self.vec_dom.len(),
+                });
+            }
+            if !matches!(self.vec_dom[vecdom_id].vec_type, VectorDomainType::Unknown { .. }) {
+                return Err(FEChemError::InvalidVecDomType {
+                    caller: "Variables::add_vecdom_funext".to_string(),
+                    vecdom_id,
+                });
+            }
+        }
+        let vecdom_id = self.vec_dom.len();
+        let vecdom = VectorDomain::new_from_funcext(vecdom_id, &self.dom[dom_id], value_func, scldom_ids, vecdom_ids, file_path)?;
+        self.vec_dom.push(vecdom);
+        Ok(vecdom_id)
+    }
+
     pub fn add_vecdom_unk(&mut self, dom_id: usize, value_init_x: f64, value_init_y: f64, value_init_z: f64, file_path: String) -> Result<usize, FEChemError> {
         if dom_id >= self.dom.len() {
             return Err(FEChemError::InvalidDomId {
@@ -392,6 +465,35 @@ impl Variables {
         }
         let vecbnd_id = self.vec_bnd.len();
         let vecbnd = VectorBoundary::new_from_function(vecbnd_id, &self.bnd[bnd_id], value_func, scldom_ids, file_path)?;
+        self.vec_bnd.push(vecbnd);
+        Ok(vecbnd_id)
+    }
+
+    pub fn add_vecbnd_funext(&mut self, bnd_id: usize, value_func: Box<dyn Fn(f64, [f64; 3], &[f64]) -> (f64, f64, f64) + Send + Sync>, scldom_ids: Vec<usize>, file_path: String) -> Result<usize, FEChemError> {
+        if bnd_id >= self.bnd.len() {
+            return Err(FEChemError::InvalidBndId {
+                caller: "Variables::add_vecbnd_funext".to_string(),
+                bnd_id,
+                num_bnd: self.bnd.len(),
+            });
+        }
+        for &scldom_id in &scldom_ids {
+            if scldom_id >= self.scl_dom.len() {
+                return Err(FEChemError::InvalidSclDomId {
+                    caller: "Variables::add_vecbnd_funext".to_string(),
+                    scldom_id,
+                    num_scldom: self.scl_dom.len(),
+                });
+            }
+            if !matches!(self.scl_dom[scldom_id].scl_type, ScalarDomainType::Unknown { .. }) {
+                return Err(FEChemError::InvalidSclDomType {
+                    caller: "Variables::add_vecbnd_funext".to_string(),
+                    scldom_id,
+                });
+            }
+        }
+        let vecbnd_id = self.vec_bnd.len();
+        let vecbnd = VectorBoundary::new_from_funcext(vecbnd_id, &self.bnd[bnd_id], value_func, scldom_ids, file_path)?;
         self.vec_bnd.push(vecbnd);
         Ok(vecbnd_id)
     }
