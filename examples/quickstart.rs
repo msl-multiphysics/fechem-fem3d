@@ -37,7 +37,7 @@ fn main() -> Result<(), FEChemError> {
     // mesh and variables
     // new_from_bounds - create hexahedral mesh from bounding box
     // arguments: x_min, y_min, z_min, x_max, y_max, z_max, num_elem_x, num_elem_y, num_elem_z
-    let mut vars = Variables::new_from_bounds(0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 20, 20, 20)?;
+    let mut vars = Variables::new_from_bounds(0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 50, 50, 50)?;
 
     // geometry
     // if using new_from_bounds, the domain is region 0
@@ -83,7 +83,11 @@ fn main() -> Result<(), FEChemError> {
     phys.add_hflx_bnd(bnd_b, hflx_b);  // arguments: boundary, q
     phys.add_temp_bnd(bnd_t, temp_t);  // arguments: boundary, T
 
-    let linsolve = SolverLu::new(4)?;
+    // physics solver
+    // arguments: max_iter, tol, damping_factor
+    // damping_factor - between 0.0 and 1.0; lower for stability and higher for speed (if linear or nearly linear)
+    // for highly non-linear problems, using a lower damping factor (e.g., 0.8-0.9) may be faster
+    let linsolve = SolverGmres::new(4)?;
     phys.solve(&mut vars, Box::new(linsolve), 10, 1e-3, 1.0)?;
 
     Ok(())

@@ -138,14 +138,20 @@ pub trait SteadyBase {
             // compute residual
             let res = (&a_mat * &x_damp_new - &b_vec).norm_l2() / (b_vec.norm_l2() + 1e-10);
             println!("Iteration: {iter}; Residual: {res}");
+
+            // commit current iterate before checking convergence so that
+            // x_iter_vec stays in sync with `vars` (which already holds
+            // x_damp_new via update_unknown above)
+            x_iter_vec = x_damp_new;
+
+            // update time measurements before the convergence check so
+            // the converged iteration's solve and reassembly are counted
+            time_assemble += time_i2.duration_since(time_i1);
+            time_solve += time_i1.duration_since(time_i0);
+
             if res < tol {
                 break;
             }
-            x_iter_vec = x_damp_new;
-
-            // update time measurements
-            time_assemble += time_i2.duration_since(time_i1);
-            time_solve += time_i1.duration_since(time_i0);
 
             // increment iteration
             iter += 1;

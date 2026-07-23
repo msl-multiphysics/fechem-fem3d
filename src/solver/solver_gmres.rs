@@ -1,46 +1,67 @@
 use crate::base::error::FEChemError;
 use crate::solver::solver_base::SolverBase;
 use faer::sparse::SparseColMat;
-use faer::{Col, Mat, Par};
-use faer_gmres::gmres;
+use faer::{Col, Par};
+use faer_gmres::{JacobiPreconLinOp, restarted_gmres};
 use std::num::NonZeroUsize;
 
-#[derive(Default)]
-pub struct SolverGmres {}
+pub struct SolverGmres {
+    tol: f64,
+    restart: usize,
+    max_outer: usize,
+}
 
 impl SolverBase for SolverGmres {
-    fn solve(&self, a_mat: &SparseColMat<usize, f64>, b_vec: &Col<f64>, x_init: &Col<f64>, mat_size: usize) -> Col<f64> {
-        let mut b_mat = Mat::<f64>::zeros(b_vec.nrows(), 1);
-        let mut x_mat = Mat::<f64>::zeros(x_init.nrows(), 1);
-        for i in 0..b_vec.nrows() {
-            b_mat[(i, 0)] = b_vec[i];
-        }
-        for i in 0..x_init.nrows() {
-            x_mat[(i, 0)] = x_init[i];
-        }
+    fn solve(&self, a_mat: &SparseColMat<usize, f64>, b_vec: &Col<f64>, x_init: &Col<f64>, _: usize) -> Col<f64> {
+        let mut x_vec = x_init.clone();
+        let jacobi = JacobiPreconLinOp::new(a_mat.as_ref());
 
-        let max_iter = mat_size.max(1);
-        let tol = 1e-8;
-
-        gmres(a_mat.as_ref(), b_mat.as_ref(), x_mat.as_mut(), max_iter, tol, None)
-            .expect("Failed to solve matrix equation.");
-
-        let mut x_vec = Col::<f64>::zeros(x_mat.nrows());
-        for i in 0..x_mat.nrows() {
-            x_vec[i] = x_mat[(i, 0)];
-        }
+        restarted_gmres(
+            a_mat.as_ref(),
+            b_vec.as_mat(),
+            x_vec.as_mat_mut(),
+            self.restart,
+            self.max_outer,
+            self.tol,
+            Some(&jacobi),
+        ).expect("Failed to solve matrix equation with GMRES.");
 
         x_vec
     }
 }
 
 impl SolverGmres {
+    // default: Jacobi-preconditioned restarted GMRES
+    // restart = Krylov subspace size per outer iteration (memory ~ O(n * restart))
+    // max_outer = number of restart cycles
     pub fn new(num_thread: usize) -> Result<Self, FEChemError> {
+        Self::new_with_options(num_thread, 1e-8, 50, 200)
+    }
+
+    pub fn new_with_options(num_thread: usize, tol: f64, restart: usize, max_outer: usize) -> Result<Self, FEChemError> {
         // error handling
         if num_thread == 0 {
             return Err(FEChemError::InvalidThreadCount {
-                caller: "SolverGmres::new".to_string(),
+                caller: "SolverGmres::with_options".to_string(),
                 num_thread,
+            });
+        }
+        if tol <= 0.0 {
+            return Err(FEChemError::InvalidTolerance {
+                caller: "SolverGmres::with_options".to_string(),
+                tol,
+            });
+        }
+        if restart == 0 {
+            return Err(FEChemError::InvalidMaxIter {
+                caller: "SolverGmres::with_options".to_string(),
+                max_iter: restart,
+            });
+        }
+        if max_outer == 0 {
+            return Err(FEChemError::InvalidMaxIter {
+                caller: "SolverGmres::with_options".to_string(),
+                max_iter: max_outer,
             });
         }
 
@@ -48,6 +69,10 @@ impl SolverGmres {
         faer::set_global_parallelism(Par::Rayon(NonZeroUsize::new(num_thread).expect("Number of threads must be positive")));
 
         // return
-        Ok(SolverGmres::default())
+        Ok(SolverGmres {
+            tol,
+            restart,
+            max_outer,
+        })
     }
 }
