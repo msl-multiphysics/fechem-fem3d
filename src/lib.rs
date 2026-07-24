@@ -28,20 +28,20 @@ pub use crate::solver::solver_qr::*;
 
 // steady files
 pub use crate::steady::steady_base::*;
-pub use crate::steady::steady_flow::*;
-pub use crate::steady::steady_heat::*;
-pub use crate::steady::steady_heatflow::*;
-pub use crate::steady::steady_heatmass::*;
-pub use crate::steady::steady_heatmassflow::*;
-pub use crate::steady::steady_mass::*;
-pub use crate::steady::steady_massflow::*;
+pub use crate::steady::core::steady_flow::*;
+pub use crate::steady::core::steady_heat::*;
+pub use crate::steady::core::steady_heatflow::*;
+pub use crate::steady::core::steady_heatmass::*;
+pub use crate::steady::core::steady_heatmassflow::*;
+pub use crate::steady::core::steady_mass::*;
+pub use crate::steady::core::steady_massflow::*;
 
 // transient files
 pub use crate::transient::transient_base::*;
-pub use crate::transient::transient_heat::*;
-pub use crate::transient::transient_heatflow::*;
-pub use crate::transient::transient_heatmass::*;
-pub use crate::transient::transient_heatmassflow::*;
-pub use crate::transient::transient_flow::*;
-pub use crate::transient::transient_mass::*;
-pub use crate::transient::transient_massflow::*;
+pub use crate::transient::core::transient_heat::*;
+pub use crate::transient::core::transient_heatflow::*;
+pub use crate::transient::core::transient_heatmass::*;
+pub use crate::transient::core::transient_heatmassflow::*;
+pub use crate::transient::core::transient_flow::*;
+pub use crate::transient::core::transient_mass::*;
+pub use crate::transient::core::transient_massflow::*;
