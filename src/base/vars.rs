@@ -426,6 +426,44 @@ impl Variables {
         Ok(vecdom_id)
     }
 
+    pub fn set_vecdom(&mut self, vecdom_id: usize) -> Result<(), FEChemError> {
+        // demote an unknown vector domain to prescribed nodal values
+        if vecdom_id >= self.vec_dom.len() {
+            return Err(FEChemError::InvalidVecDomId {
+                caller: "Variables::set_vecdom".to_string(),
+                vecdom_id,
+                num_vecdom: self.vec_dom.len(),
+            });
+        }
+        if !matches!(self.vec_dom[vecdom_id].vec_type, VectorDomainType::Unknown { .. }) {
+            return Err(FEChemError::InvalidVecDomType {
+                caller: "Variables::set_vecdom".to_string(),
+                vecdom_id,
+            });
+        }
+        self.vec_dom[vecdom_id].vec_type = VectorDomainType::Prescribed;
+        Ok(())
+    }
+
+    pub fn set_scldom(&mut self, scldom_id: usize) -> Result<(), FEChemError> {
+        // demote an unknown scalar domain to prescribed nodal values
+        if scldom_id >= self.scl_dom.len() {
+            return Err(FEChemError::InvalidSclDomId {
+                caller: "Variables::set_scldom".to_string(),
+                scldom_id,
+                num_scldom: self.scl_dom.len(),
+            });
+        }
+        if !matches!(self.scl_dom[scldom_id].scl_type, ScalarDomainType::Unknown { .. }) {
+            return Err(FEChemError::InvalidSclDomType {
+                caller: "Variables::set_scldom".to_string(),
+                scldom_id,
+            });
+        }
+        self.scl_dom[scldom_id].scl_type = ScalarDomainType::Prescribed;
+        Ok(())
+    }
+
     pub fn add_vecbnd_con(&mut self, bnd_id: usize, value_const_x: f64, value_const_y: f64, value_const_z: f64, file_path: String) -> Result<usize, FEChemError> {
         if bnd_id >= self.bnd.len() {
             return Err(FEChemError::InvalidBndId {

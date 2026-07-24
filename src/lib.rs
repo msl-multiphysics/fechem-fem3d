@@ -35,6 +35,7 @@ pub use crate::steady::core::steady_heatmass::*;
 pub use crate::steady::core::steady_heatmassflow::*;
 pub use crate::steady::core::steady_mass::*;
 pub use crate::steady::core::steady_massflow::*;
+pub use crate::steady::extend::steady_rot::*;
 
 // transient files
 pub use crate::transient::transient_base::*;

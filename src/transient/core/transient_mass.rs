@@ -20,6 +20,7 @@ pub struct TransientMass {
     pub itr_conc: Vec<HashMap<usize, usize>>, // concentration (unknown)
     pub itr_diff: Vec<HashMap<usize, HashMap<usize, usize>>>,  // diffusion coefficient
     pub itr_msrc: Vec<HashMap<usize, usize>>, // mass source
+    pub itr_vel: HashMap<usize, usize>,  // velocity (constant, function, or prescribed)
 
     // boundary data
     // concentration (c_i): conc_conc[comp_i][dom1d_id] -> scl1d_conc_id
@@ -31,6 +32,7 @@ pub struct TransientMass {
     pub mtrn_bnd: Vec<Vec<usize>>,             // bnd with mass transfer BC
     pub mtrn_mtrn: Vec<HashMap<usize, usize>>, // mass transfer coefficient
     pub mtrn_cext: Vec<HashMap<usize, usize>>, // external concentration
+    pub mout_bnd: Vec<Vec<usize>>,             // bnd with mass outflow BC
 
     // interface data
     pub cont_itf: Vec<Vec<usize>>,             // itf with continuity BC
@@ -42,9 +44,11 @@ pub struct TransientMass {
     pub oper_itr_time: Vec<OpSclDomTimeUnity>,
     pub oper_itr_diff: Vec<OpSclDomDiffusion>,
     pub oper_itr_msrc: Vec<OpSclDomSource>,
+    pub oper_itr_madv: Vec<(OpSclDomAdvectionUnity, OpSclDomSupgSteadyUnity, OpSclDomSupgTimeUnity)>,
     pub oper_bnd_conc: Vec<OpSclBndDirichlet>,
     pub oper_bnd_mflx: Vec<OpSclBndNeumann>,
     pub oper_bnd_mtrn: Vec<OpSclBndTransfer>,
+    pub oper_bnd_mout: Vec<OpSclBndOutflowUnity>,
     pub oper_cont_itf: Vec<OpSclItfContinuity>,
     pub oper_mres_itf: Vec<OpSclItfTransfer>,
 }
@@ -66,6 +70,7 @@ impl TransientMass {
         phys.mtrn_bnd = vec![Vec::new(); num_comp];
         phys.mtrn_mtrn = vec![HashMap::new(); num_comp];
         phys.mtrn_cext = vec![HashMap::new(); num_comp];
+        phys.mout_bnd = vec![Vec::new(); num_comp];
         phys.cont_itf = vec![Vec::new(); num_comp];
         phys.cont_lmd = vec![HashMap::new(); num_comp];
         phys.mres_itf = vec![Vec::new(); num_comp];
@@ -84,6 +89,11 @@ impl TransientMass {
         self.itr_msrc[comp_i].insert(dom_id, msrc_id);
     }
 
+    pub fn set_flow_dom(&mut self, dom_id: usize, vel_id: usize) {
+        // register a prescribed / constant / function velocity for advection
+        self.itr_vel.insert(dom_id, vel_id);
+    }
+
     pub fn add_conc_bnd(&mut self, comp_i: usize, bnd_id: usize, conc_id: usize) {
         self.conc_bnd[comp_i].push(bnd_id);
         self.conc_conc[comp_i].insert(bnd_id, conc_id);
@@ -98,6 +108,10 @@ impl TransientMass {
         self.mtrn_bnd[comp_i].push(bnd_id);
         self.mtrn_mtrn[comp_i].insert(bnd_id, mtrn_id);
         self.mtrn_cext[comp_i].insert(bnd_id, cext_id);
+    }
+
+    pub fn add_mout_bnd(&mut self, comp_i: usize, bnd_id: usize) {
+        self.mout_bnd[comp_i].push(bnd_id);
     }
 
     pub fn add_cont_itf(&mut self, comp_i: usize, itf_id: usize, lmd_id: usize) {
@@ -204,6 +218,21 @@ impl TransientBase for TransientMass {
                     let oper_diff = OpSclDomDiffusion::new(dom_id, diff_id, conc_id, conc_j_id);
                     self.oper_itr_diff.push(oper_diff);
                 }
+
+                // advective mass transport on overlapping mass+flow domains
+                if self.itr_vel.contains_key(&dom_id) {
+                    let vel_id = self.itr_vel[&dom_id];
+                    let tau_diff_id = self.itr_diff[comp_i][&dom_id][&comp_i];
+                    let mut diff_drv_ids = Vec::new();
+                    for (&comp_j, &diff_id) in &self.itr_diff[comp_i][&dom_id] {
+                        let conc_j_id = self.itr_conc[comp_j][&dom_id];
+                        diff_drv_ids.push((diff_id, conc_j_id));
+                    }
+                    let oper_adv = OpSclDomAdvectionUnity::new(dom_id, vel_id, conc_id);
+                    let oper_supg = OpSclDomSupgSteadyUnity::new(dom_id, tau_diff_id, vel_id, msrc_id, conc_id, diff_drv_ids);
+                    let oper_supg_time = OpSclDomSupgTimeUnity::new(dom_id, tau_diff_id, vel_id, conc_id);
+                    self.oper_itr_madv.push((oper_adv, oper_supg, oper_supg_time));
+                }
             }
 
             // boundary concentration operator
@@ -232,6 +261,15 @@ impl TransientBase for TransientMass {
                 let bnd_cext_id = self.mtrn_cext[comp_i][&bnd_id];
                 let oper_mtrn = OpSclBndTransfer::new(bnd_id, bnd_mtrn_id, bnd_cext_id, dom_conc_id);
                 self.oper_bnd_mtrn.push(oper_mtrn);
+            }
+
+            // boundary outflow operator
+            for &bnd_id in &self.mout_bnd[comp_i] {
+                let dom_id = vars.bnd[bnd_id].dom_id;
+                let dom_conc_id = self.itr_conc[comp_i][&dom_id];
+                let vel_id = self.itr_vel[&dom_id];
+                let oper_out = OpSclBndOutflowUnity::new(bnd_id, vel_id, dom_conc_id);
+                self.oper_bnd_mout.push(oper_out);
             }
 
             // interface continuity operator
@@ -269,6 +307,11 @@ impl TransientBase for TransientMass {
         for oper_diff in &self.oper_itr_diff {
             oper_diff.apply(vars, a_triplet, b_vec, t, 1.0);
         }
+        for (oper_adv, oper_supg, oper_supg_time) in &self.oper_itr_madv {
+            oper_adv.apply(vars, a_triplet, b_vec, t, 1.0);
+            oper_supg.apply(vars, a_triplet, b_vec, t, 1.0);
+            oper_supg_time.apply_time(vars, a_triplet, b_vec, t, dt, 1.0);
+        }
 
         // assemble boundary data
         for oper_dir in &self.oper_bnd_conc {
@@ -279,6 +322,9 @@ impl TransientBase for TransientMass {
         }
         for oper_mtrn in &self.oper_bnd_mtrn {
             oper_mtrn.apply(vars, a_triplet, b_vec, t, 1.0);
+        }
+        for oper_out in &self.oper_bnd_mout {
+            oper_out.apply(vars, a_triplet, b_vec, t, 1.0);
         }
 
         // assemble interface data

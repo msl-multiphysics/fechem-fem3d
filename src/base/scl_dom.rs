@@ -27,6 +27,7 @@ pub enum ScalarDomainType {
     Unknown {
         start: usize,
     },
+    Prescribed, // nodal values fixed; not part of the global DOF system
 }
 
 impl Default for ScalarDomainType {
@@ -217,7 +218,7 @@ impl ScalarDomain {
             ScalarDomainType::Constant { value } => {
                 return *value;
             }
-            ScalarDomainType::Unknown { .. } => {
+            ScalarDomainType::Unknown { .. } | ScalarDomainType::Prescribed => {
                 let dom = &vars.dom[self.dom_id];
                 let itgdom = &vars.itg_dom[self.dom_id];
                 return self.compute_quad_unknown_domain(dom, itgdom, eid, qid);
@@ -315,7 +316,7 @@ impl ScalarDomain {
             ScalarDomainType::Constant { .. } => {
                 [0.0, 0.0, 0.0]
             }
-            ScalarDomainType::Unknown { .. } => {
+            ScalarDomainType::Unknown { .. } | ScalarDomainType::Prescribed => {
                 let dom = &vars.dom[self.dom_id];
                 let itgdom = &vars.itg_dom[self.dom_id];
                 self.compute_quad_grad_unknown_domain(dom, itgdom, eid, qid)
@@ -345,7 +346,7 @@ impl ScalarDomain {
             ScalarDomainType::Constant { value } => {
                 *value
             }
-            ScalarDomainType::Unknown { .. } => {
+            ScalarDomainType::Unknown { .. } | ScalarDomainType::Prescribed => {
                 self.node_value[nid]
             }
             ScalarDomainType::Function { func, scldom_ids } => {
@@ -412,7 +413,7 @@ impl ScalarDomain {
             ScalarDomainType::Constant { value } => {
                 return *value;
             }
-            ScalarDomainType::Unknown { .. } => {
+            ScalarDomainType::Unknown { .. } | ScalarDomainType::Prescribed => {
                 let dom = &vars.dom[self.dom_id];
                 let itgdom = &vars.itg_dom[self.dom_id];
                 return self.compute_quad_unknown_domain_prev(dom, itgdom, eid, qid);

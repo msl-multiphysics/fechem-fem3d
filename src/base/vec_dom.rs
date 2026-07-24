@@ -27,6 +27,7 @@ pub enum VectorDomainType {
     Unknown {
         start: usize,
     },
+    Prescribed, // nodal values fixed; not part of the global DOF system
 }
 
 impl Default for VectorDomainType {
@@ -237,7 +238,7 @@ impl VectorDomain {
             VectorDomainType::Constant { value_x, value_y, value_z } => {
                 return (*value_x, *value_y, *value_z);
             }
-            VectorDomainType::Unknown { .. } => {
+            VectorDomainType::Unknown { .. } | VectorDomainType::Prescribed => {
                 let dom = &vars.dom[self.dom_id];
                 let itgdom = &vars.itg_dom[self.dom_id];
                 return self.compute_quad_unknown_domain(dom, itgdom, eid, qid);
@@ -346,7 +347,7 @@ impl VectorDomain {
             VectorDomainType::Constant { .. } => {
                 [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
             }
-            VectorDomainType::Unknown { .. } => {
+            VectorDomainType::Unknown { .. } | VectorDomainType::Prescribed => {
                 let dom = &vars.dom[self.dom_id];
                 let itgdom = &vars.itg_dom[self.dom_id];
                 self.compute_quad_grad_unknown_domain(dom, itgdom, eid, qid)
@@ -414,7 +415,7 @@ impl VectorDomain {
             VectorDomainType::Constant { value_x, value_y, value_z } => {
                 (*value_x, *value_y, *value_z)
             }
-            VectorDomainType::Unknown { .. } => {
+            VectorDomainType::Unknown { .. } | VectorDomainType::Prescribed => {
                 (self.node_value_x[nid], self.node_value_y[nid], self.node_value_z[nid])
             }
             VectorDomainType::Function { func, scldom_ids } => {
@@ -484,7 +485,7 @@ impl VectorDomain {
             VectorDomainType::Constant { value_x, value_y, value_z } => {
                 return (*value_x, *value_y, *value_z);
             }
-            VectorDomainType::Unknown { .. } => {
+            VectorDomainType::Unknown { .. } | VectorDomainType::Prescribed => {
                 let dom = &vars.dom[self.dom_id];
                 let itgdom = &vars.itg_dom[self.dom_id];
                 return self.compute_quad_unknown_domain_prev(dom, itgdom, eid, qid);

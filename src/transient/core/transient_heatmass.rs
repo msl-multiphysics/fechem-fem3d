@@ -17,6 +17,7 @@ pub struct TransientHeatMass {
     pub itr_vlcp: HashMap<usize, usize>, // volumetric heat capacity
     pub itr_cond: HashMap<usize, usize>, // thermal conductivity
     pub itr_hsrc: HashMap<usize, usize>, // heat source
+    pub itr_vel: HashMap<usize, usize>,  // velocity (constant, function, or prescribed)
 
     // boundary data
     pub temp_bnd: Vec<usize>,             // bnd with temperature BC
@@ -26,6 +27,7 @@ pub struct TransientHeatMass {
     pub htrn_bnd: Vec<usize>,             // bnd with heat transfer BC
     pub htrn_htrn: HashMap<usize, usize>, // heat transfer coefficient
     pub htrn_text: HashMap<usize, usize>, // external temperature
+    pub hout_bnd: Vec<usize>,             // bnd with heat outflow BC
 
     // interface data
     pub hcnt_itf: Vec<usize>,             // itf with continuity BC
@@ -35,9 +37,11 @@ pub struct TransientHeatMass {
 
     // operators
     pub oper_itr_heat: Vec<(OpSclDomTime, OpSclDomDiffusion, OpSclDomSource)>,
+    pub oper_itr_hadv: Vec<(OpSclDomAdvection, OpSclDomSupgSteady, OpSclDomSupgTime)>,
     pub oper_bnd_temp: Vec<OpSclBndDirichlet>,
     pub oper_bnd_hflx: Vec<OpSclBndNeumann>,
     pub oper_bnd_htrn: Vec<OpSclBndTransfer>,
+    pub oper_bnd_hout: Vec<OpSclBndOutflow>,
     pub oper_hcnt_itf: Vec<OpSclItfContinuity>,
     pub oper_hres_itf: Vec<OpSclItfTransfer>,
 
@@ -60,6 +64,7 @@ pub struct TransientHeatMass {
     pub mtrn_bnd: Vec<Vec<usize>>,             // bnd with mass transfer BC
     pub mtrn_mtrn: Vec<HashMap<usize, usize>>, // mass transfer coefficient
     pub mtrn_cext: Vec<HashMap<usize, usize>>, // external concentration
+    pub mout_bnd: Vec<Vec<usize>>,             // bnd with mass outflow BC
 
     // interface data
     pub mcnt_itf: Vec<Vec<usize>>,             // itf with continuity BC
@@ -71,9 +76,11 @@ pub struct TransientHeatMass {
     pub oper_itr_time: Vec<OpSclDomTimeUnity>,
     pub oper_itr_diff: Vec<OpSclDomDiffusion>,
     pub oper_itr_msrc: Vec<OpSclDomSource>,
+    pub oper_itr_madv: Vec<(OpSclDomAdvectionUnity, OpSclDomSupgSteadyUnity, OpSclDomSupgTimeUnity)>,
     pub oper_bnd_conc: Vec<OpSclBndDirichlet>,
     pub oper_bnd_mflx: Vec<OpSclBndNeumann>,
     pub oper_bnd_mtrn: Vec<OpSclBndTransfer>,
+    pub oper_bnd_mout: Vec<OpSclBndOutflowUnity>,
     pub oper_mcnt_itf: Vec<OpSclItfContinuity>,
     pub oper_mres_itf: Vec<OpSclItfTransfer>,
 }
@@ -95,6 +102,7 @@ impl TransientHeatMass {
         phys.mtrn_bnd = vec![Vec::new(); num_comp];
         phys.mtrn_mtrn = vec![HashMap::new(); num_comp];
         phys.mtrn_cext = vec![HashMap::new(); num_comp];
+        phys.mout_bnd = vec![Vec::new(); num_comp];
         phys.mcnt_itf = vec![Vec::new(); num_comp];
         phys.mcnt_lmd = vec![HashMap::new(); num_comp];
         phys.mres_itf = vec![Vec::new(); num_comp];
@@ -112,6 +120,11 @@ impl TransientHeatMass {
         self.itr_hsrc.insert(dom_id, hsrc_id);
     }
 
+    pub fn set_flow_dom(&mut self, dom_id: usize, vel_id: usize) {
+        // register a prescribed / constant / function velocity for advection
+        self.itr_vel.insert(dom_id, vel_id);
+    }
+
     pub fn add_temp_bnd(&mut self, bnd_id: usize, temp_id: usize) {
         self.temp_bnd.push(bnd_id);
         self.temp_temp.insert(bnd_id, temp_id);
@@ -126,6 +139,10 @@ impl TransientHeatMass {
         self.htrn_bnd.push(bnd_id);
         self.htrn_htrn.insert(bnd_id, htrn_id);
         self.htrn_text.insert(bnd_id, text_id);
+    }
+
+    pub fn add_hout_bnd(&mut self, bnd_id: usize) {
+        self.hout_bnd.push(bnd_id);
     }
 
     pub fn add_hcnt_itf(&mut self, itf_id: usize, lmd_id: usize) {
@@ -161,6 +178,10 @@ impl TransientHeatMass {
         self.mtrn_bnd[comp_i].push(bnd_id);
         self.mtrn_mtrn[comp_i].insert(bnd_id, mtrn_id);
         self.mtrn_cext[comp_i].insert(bnd_id, cext_id);
+    }
+
+    pub fn add_mout_bnd(&mut self, comp_i: usize, bnd_id: usize) {
+        self.mout_bnd[comp_i].push(bnd_id);
     }
 
     pub fn add_mcnt_itf(&mut self, comp_i: usize, itf_id: usize, lmd_id: usize) {
@@ -321,6 +342,15 @@ impl TransientBase for TransientHeatMass {
             let oper_cond = OpSclDomDiffusion::new(dom_id, cond_id, temp_id, temp_id);
             let oper_src = OpSclDomSource::new(dom_id, hsrc_id, temp_id);
             self.oper_itr_heat.push((oper_time, oper_cond, oper_src));
+
+            // advective heat transport on overlapping heat+flow domains
+            if self.itr_vel.contains_key(&dom_id) {
+                let vel_id = self.itr_vel[&dom_id];
+                let oper_adv = OpSclDomAdvection::new(dom_id, vlcp_id, vel_id, temp_id);
+                let oper_supg = OpSclDomSupgSteady::new(dom_id, vlcp_id, cond_id, vel_id, hsrc_id, temp_id, vec![(cond_id, temp_id)]);
+                let oper_supg_time = OpSclDomSupgTime::new(dom_id, vlcp_id, cond_id, vel_id, temp_id);
+                self.oper_itr_hadv.push((oper_adv, oper_supg, oper_supg_time));
+            }
         }
 
         // heat boundary temperature operator
@@ -349,6 +379,16 @@ impl TransientBase for TransientHeatMass {
             let bnd_text_id = self.htrn_text[&bnd_id];
             let oper_htrn = OpSclBndTransfer::new(bnd_id, bnd_htrn_id, bnd_text_id, dom_temp_id);
             self.oper_bnd_htrn.push(oper_htrn);
+        }
+
+        // heat boundary outflow operator
+        for &bnd_id in &self.hout_bnd {
+            let dom_id = vars.bnd[bnd_id].dom_id;
+            let dom_temp_id = self.itr_temp[&dom_id];
+            let vlcp_id = self.itr_vlcp[&dom_id];
+            let vel_id = self.itr_vel[&dom_id];
+            let oper_out = OpSclBndOutflow::new(bnd_id, vlcp_id, vel_id, dom_temp_id);
+            self.oper_bnd_hout.push(oper_out);
         }
 
         // heat interface continuity operator
@@ -389,6 +429,21 @@ impl TransientBase for TransientHeatMass {
                     let oper_diff = OpSclDomDiffusion::new(dom_id, diff_id, conc_id, conc_j_id);
                     self.oper_itr_diff.push(oper_diff);
                 }
+
+                // advective mass transport on overlapping mass+flow domains
+                if self.itr_vel.contains_key(&dom_id) {
+                    let vel_id = self.itr_vel[&dom_id];
+                    let tau_diff_id = self.itr_diff[comp_i][&dom_id][&comp_i];
+                    let mut diff_drv_ids = Vec::new();
+                    for (&comp_j, &diff_id) in &self.itr_diff[comp_i][&dom_id] {
+                        let conc_j_id = self.itr_conc[comp_j][&dom_id];
+                        diff_drv_ids.push((diff_id, conc_j_id));
+                    }
+                    let oper_adv = OpSclDomAdvectionUnity::new(dom_id, vel_id, conc_id);
+                    let oper_supg = OpSclDomSupgSteadyUnity::new(dom_id, tau_diff_id, vel_id, msrc_id, conc_id, diff_drv_ids);
+                    let oper_supg_time = OpSclDomSupgTimeUnity::new(dom_id, tau_diff_id, vel_id, conc_id);
+                    self.oper_itr_madv.push((oper_adv, oper_supg, oper_supg_time));
+                }
             }
 
             for &bnd_id in &self.conc_bnd[comp_i] {
@@ -414,6 +469,14 @@ impl TransientBase for TransientHeatMass {
                 let bnd_cext_id = self.mtrn_cext[comp_i][&bnd_id];
                 let oper_mtrn = OpSclBndTransfer::new(bnd_id, bnd_mtrn_id, bnd_cext_id, dom_conc_id);
                 self.oper_bnd_mtrn.push(oper_mtrn);
+            }
+
+            for &bnd_id in &self.mout_bnd[comp_i] {
+                let dom_id = vars.bnd[bnd_id].dom_id;
+                let dom_conc_id = self.itr_conc[comp_i][&dom_id];
+                let vel_id = self.itr_vel[&dom_id];
+                let oper_out = OpSclBndOutflowUnity::new(bnd_id, vel_id, dom_conc_id);
+                self.oper_bnd_mout.push(oper_out);
             }
 
             for &itf_id in &self.mcnt_itf[comp_i] {
@@ -445,6 +508,11 @@ impl TransientBase for TransientHeatMass {
             oper_cond.apply(vars, a_triplet, b_vec, t, 1.0);
             oper_src.apply(vars, a_triplet, b_vec, t, 1.0);
         }
+        for (oper_adv, oper_supg, oper_supg_time) in &self.oper_itr_hadv {
+            oper_adv.apply(vars, a_triplet, b_vec, t, 1.0);
+            oper_supg.apply(vars, a_triplet, b_vec, t, 1.0);
+            oper_supg_time.apply_time(vars, a_triplet, b_vec, t, dt, 1.0);
+        }
 
         // assemble mass internal data
         for oper_time in &self.oper_itr_time {
@@ -455,6 +523,11 @@ impl TransientBase for TransientHeatMass {
         }
         for oper_diff in &self.oper_itr_diff {
             oper_diff.apply(vars, a_triplet, b_vec, t, 1.0);
+        }
+        for (oper_adv, oper_supg, oper_supg_time) in &self.oper_itr_madv {
+            oper_adv.apply(vars, a_triplet, b_vec, t, 1.0);
+            oper_supg.apply(vars, a_triplet, b_vec, t, 1.0);
+            oper_supg_time.apply_time(vars, a_triplet, b_vec, t, dt, 1.0);
         }
 
         // assemble heat boundary data
@@ -467,6 +540,9 @@ impl TransientBase for TransientHeatMass {
         for oper_htrn in &self.oper_bnd_htrn {
             oper_htrn.apply(vars, a_triplet, b_vec, t, 1.0);
         }
+        for oper_out in &self.oper_bnd_hout {
+            oper_out.apply(vars, a_triplet, b_vec, t, 1.0);
+        }
 
         // assemble mass boundary data
         for oper_dir in &self.oper_bnd_conc {
@@ -477,6 +553,9 @@ impl TransientBase for TransientHeatMass {
         }
         for oper_mtrn in &self.oper_bnd_mtrn {
             oper_mtrn.apply(vars, a_triplet, b_vec, t, 1.0);
+        }
+        for oper_out in &self.oper_bnd_mout {
+            oper_out.apply(vars, a_triplet, b_vec, t, 1.0);
         }
 
         // assemble heat interface data
