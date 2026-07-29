@@ -1,8 +1,10 @@
 use crate::base::error::FEChemError;
 use crate::base::geom_bnd::Boundary;
 use crate::base::geom_dom::Domain;
+use crate::base::geom_itf::Interface;
 use crate::base::itg_bnd::IntegralBoundary;
 use crate::base::itg_dom::IntegralDomain;
+use crate::base::itg_itf::IntegralInterface;
 use crate::base::vars::Variables;
 use crate::base::write_csv::write_scldom_csv;
 use crate::base::write_vtu::write_scldom_vtu;
@@ -403,6 +405,24 @@ impl ScalarDomain {
             let nid_dom = bnd.node_bnd_dom_id[nid_bnd];
             let value_node = self.node_value[nid_dom];
             value_quad += itgbnd.quad_n[eid][qid][v] * value_node;
+        }
+        return value_quad;
+    }
+
+    pub fn compute_quad_unknown_interface(&self, itf: &Interface, itgitf: &IntegralInterface, side: usize, eid: usize, qid: usize) -> f64 {
+        // side = 1: domain 1; side = 2: domain 2
+        // use elem_node1_id for shape-function ordering on both sides
+        let num_node = itf.elem_node[eid];
+        let mut value_quad = 0.0;
+        for v in 0..num_node {
+            let nid_itf = itf.elem_node1_id[eid][v];
+            let nid_dom = if side == 1 {
+                itf.node_itf_dom1_id[nid_itf]
+            } else {
+                itf.node_itf_dom2_id[nid_itf]
+            };
+            let value_node = self.node_value[nid_dom];
+            value_quad += itgitf.quad_n[eid][qid][v] * value_node;
         }
         return value_quad;
     }

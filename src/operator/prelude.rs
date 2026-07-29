@@ -44,9 +44,3 @@ pub use super::core::opvec_bnd_pres::*;
 
 // vector interface operators
 pub use super::core::opvec_itf_cont::*;
-
-// extended operators
-pub use super::extend::opvec_dom_adv_rot::*;
-pub use super::extend::opvec_dom_cross_rot::*;
-pub use super::extend::opvec_dom_supg_steady_rot::*;
-pub use super::extend::opscl_dom_pspg_steady_rot::*;

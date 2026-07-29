@@ -73,7 +73,7 @@ impl OperatorBase for OpSclItfTransfer {
 
             // assemble local matrix
             for qid in 0..num_quad {
-                let trn = trn_scl.compute_quad(eid, qid, t);
+                let trn = trn_scl.compute_quad(vars, eid, qid, t);
                 let coeff = -factor * quad_w[qid] * trn * jac_det[qid];
                 for v in 0..num_node {
                     for j in 0..num_node {

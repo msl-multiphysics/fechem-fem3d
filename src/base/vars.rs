@@ -8,7 +8,7 @@ use crate::base::itg_itf::IntegralInterface;
 use crate::base::mesh::Mesh;
 use crate::base::scl_bnd::{ScalarBoundary, update_function_sclbnd};
 use crate::base::scl_dom::{ScalarDomain, ScalarDomainType, update_function_scldom};
-use crate::base::scl_itf::ScalarInterface;
+use crate::base::scl_itf::{ScalarInterface, update_function_sclitf};
 use crate::base::vec_bnd::{VectorBoundary, update_function_vecbnd};
 use crate::base::vec_dom::{VectorDomain, VectorDomainType, update_function_vecdom};
 use crate::base::vec_itf::VectorInterface;
@@ -297,6 +297,65 @@ impl Variables {
         Ok(sclitf_id)
     }
 
+    pub fn add_sclitf_fun(&mut self, itf_id: usize, value_func: Box<dyn Fn(f64, &[f64], &[f64]) -> f64 + Send + Sync>, scldom1_ids: Vec<usize>, scldom2_ids: Vec<usize>, file_path: String) -> Result<usize, FEChemError> {
+        if itf_id >= self.itf.len() {
+            return Err(FEChemError::InvalidItfId {
+                caller: "Variables::add_sclitf_fun".to_string(),
+                itf_id,
+                num_itf: self.itf.len(),
+            });
+        }
+        let dom1_id = self.itf[itf_id].dom1_id;
+        let dom2_id = self.itf[itf_id].dom2_id;
+        // function works only on unknown scalars on the matching domain
+        for &scldom_id in &scldom1_ids {
+            if scldom_id >= self.scl_dom.len() {
+                return Err(FEChemError::InvalidSclDomId {
+                    caller: "Variables::add_sclitf_fun".to_string(),
+                    scldom_id,
+                    num_scldom: self.scl_dom.len(),
+                });
+            }
+            if !matches!(self.scl_dom[scldom_id].scl_type, ScalarDomainType::Unknown { .. }) {
+                return Err(FEChemError::InvalidSclDomType {
+                    caller: "Variables::add_sclitf_fun".to_string(),
+                    scldom_id,
+                });
+            }
+            if self.scl_dom[scldom_id].dom_id != dom1_id {
+                return Err(FEChemError::InvalidSclDomType {
+                    caller: "Variables::add_sclitf_fun".to_string(),
+                    scldom_id,
+                });
+            }
+        }
+        for &scldom_id in &scldom2_ids {
+            if scldom_id >= self.scl_dom.len() {
+                return Err(FEChemError::InvalidSclDomId {
+                    caller: "Variables::add_sclitf_fun".to_string(),
+                    scldom_id,
+                    num_scldom: self.scl_dom.len(),
+                });
+            }
+            if !matches!(self.scl_dom[scldom_id].scl_type, ScalarDomainType::Unknown { .. }) {
+                return Err(FEChemError::InvalidSclDomType {
+                    caller: "Variables::add_sclitf_fun".to_string(),
+                    scldom_id,
+                });
+            }
+            if self.scl_dom[scldom_id].dom_id != dom2_id {
+                return Err(FEChemError::InvalidSclDomType {
+                    caller: "Variables::add_sclitf_fun".to_string(),
+                    scldom_id,
+                });
+            }
+        }
+        let sclitf_id = self.scl_itf.len();
+        let sclitf = ScalarInterface::new_from_function(sclitf_id, &self.itf[itf_id], value_func, scldom1_ids, scldom2_ids, file_path)?;
+        self.scl_itf.push(sclitf);
+        Ok(sclitf_id)
+    }
+
     pub fn add_sclitf_unk(&mut self, itf_id: usize, value_init: f64, file_path: String) -> Result<usize, FEChemError> {
         if itf_id >= self.itf.len() {
             return Err(FEChemError::InvalidItfId {
@@ -562,6 +621,9 @@ impl Variables {
         }
         for sclbnd_id in 0..self.scl_bnd.len() {
             update_function_sclbnd(self, sclbnd_id, t);
+        }
+        for sclitf_id in 0..self.scl_itf.len() {
+            update_function_sclitf(self, sclitf_id, t);
         }
         for vecdom_id in 0..self.vec_dom.len() {
             update_function_vecdom(self, vecdom_id, t);
