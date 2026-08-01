@@ -1,138 +1,61 @@
-import math
-
-import gmsh
+from fechem_mesh3d import Mesh3D
 
 # Z-shaped tube rotated 45 degrees counterclockwise, extruded in y
 #
 # Boundaries
-# 1 - inlet
-# 2 - outlet
-# 3 - left wall
-# 4 - right wall
-# 5 - front  (y = 0)
-# 6 - back   (y = depth)
+# 0 - inlet
+# 1 - outlet
+# 2 - left wall
+# 3 - right wall
+# 4 - front  (y = 0)
+# 5 - back   (y = depth)
 #
 # Domains
-# 1 - domain
+# 0 - domain
+#
+# FEChem uses 0-based indexing; Gmsh uses 1-based indexing
+# The Gmsh physical tags are the FEChem indices plus 1
 #
 
-def offset_intersection(point, direction_before, direction_after, distance):
-    """Intersect two lines offset by distance to the left of their directions."""
-    x, z = point
-    ux1, uz1 = direction_before
-    ux2, uz2 = direction_after
-    x1 = x - distance * uz1
-    z1 = z + distance * ux1
-    x2 = x - distance * uz2
-    z2 = z + distance * ux2
-    cross = ux1 * uz2 - uz1 * ux2
-    t = ((x2 - x1) * uz2 - (z2 - z1) * ux2) / cross
-    return x1 + t * ux1, z1 + t * uz1
-
-
-# initialize gmsh
-gmsh.initialize()
-gmsh.model.add("gmsh_channel")
-
-# geometry and mesh parameters
-tube_width = 0.2
-segment_length = 0.5
-depth = 0.2
-mesh_size = 0.02
-diagonal = segment_length / math.sqrt(2.0)
-
-# The unrotated centerline is a Z. After a 45-degree counterclockwise
-# rotation in the xz plane, its first and last sections rise diagonally
-# and its middle section points straight down in z.
-centerline = [
-    (0.0, 0.0),
-    (diagonal, diagonal),
-    (diagonal, diagonal - segment_length),
-    (2.0 * diagonal, 2.0 * diagonal - segment_length),
-]
-
-directions = []
-for start, end in zip(centerline[:-1], centerline[1:]):
-    dx = end[0] - start[0]
-    dz = end[1] - start[1]
-    length = math.hypot(dx, dz)
-    directions.append((dx / length, dz / length))
-
-half_width = tube_width / 2.0
-left = [
-    (
-        centerline[0][0] - half_width * directions[0][1],
-        centerline[0][1] + half_width * directions[0][0],
-    )
-]
-right = [
-    (
-        centerline[0][0] + half_width * directions[0][1],
-        centerline[0][1] - half_width * directions[0][0],
-    )
-]
-
-for i in range(1, len(centerline) - 1):
-    left.append(
-        offset_intersection(
-            centerline[i], directions[i - 1], directions[i], half_width
-        )
-    )
-    right.append(
-        offset_intersection(
-            centerline[i], directions[i - 1], directions[i], -half_width
-        )
-    )
-
-left.append(
-    (
-        centerline[-1][0] - half_width * directions[-1][1],
-        centerline[-1][1] + half_width * directions[-1][0],
-    )
+# define geometry
+mesh = Mesh3D("gmsh_channel")
+reg1 = mesh.add_extruded_polygon(  # arguments: (x, z) coords, axis, c_min, c_max
+    [
+        (-0.07071067811865477, 0.07071067811865477),   # left @ inlet
+        (0.4535533905932737, 0.5949747468305833),      # left bend 1
+        (0.4535533905932737, 0.09497474683058327),     # left bend 2
+        (0.6363961030678927, 0.2778174593052022),      # left @ outlet
+        (0.7778174593052022, 0.1363961030678927),      # right @ outlet
+        (0.2535533905932738, -0.3878679656440358),     # right bend 2
+        (0.2535533905932738, 0.1121320343559642),      # right bend 1
+        (0.07071067811865477, -0.07071067811865477),   # right @ inlet
+    ],
+    1,  # extrude along y
+    0.0,
+    0.2,
 )
-right.append(
-    (
-        centerline[-1][0] + half_width * directions[-1][1],
-        centerline[-1][1] - half_width * directions[-1][0],
-    )
-)
+mesh.finalize_geometry()  # call at the end of geometry definition
 
-# create the tube cross-section on the xz plane (y = 0)
-perimeter = left + list(reversed(right))
-points = [
-    gmsh.model.geo.addPoint(x, 0.0, z, mesh_size)
-    for x, z in perimeter
-]
-curves = [
-    gmsh.model.geo.addLine(points[i], points[(i + 1) % len(points)])
-    for i in range(len(points))
-]
+# apply sizes
+mesh.set_size(reg1, 0.02)  # arguments: volume, mesh size
+mesh.finalize_size()  # call at the end of size definition
 
-loop = gmsh.model.geo.addCurveLoop(curves)
-surface = gmsh.model.geo.addPlaneSurface([loop])
+# show mesh with domain, boundary, and interface indices
+# this will show the automatically generated indices
+mesh.show_mesh()  # call to show mesh with indices
 
-# extrude in +y to form the 3D tube
-# out[0] = back surface, out[1] = volume, out[2:] = lateral faces (curve order)
-out = gmsh.model.geo.extrude([(2, surface)], 0.0, depth, 0.0)
-back = out[0][1]
-volume = out[1][1]
-sides = [out[2 + i][1] for i in range(len(curves))]
+# manually relabel and/or join indices
+# arguments: new index, list of (old) indices to join
+mesh.group_bnd(0, [8])  # inlet
+mesh.group_bnd(1, [4])  # outlet
+mesh.group_bnd(2, [1, 2, 3])  # left wall
+mesh.group_bnd(3, [7, 6, 5])  # right wall
+mesh.group_bnd(4, [0])  # front  (y = 0)
+mesh.group_bnd(5, [9])  # back   (y = depth)
+mesh.update_group()  # call to update the ids
 
-# synchronize
-gmsh.model.geo.synchronize()
+# show updated indices
+mesh.show_mesh()
 
-# add physical groups
-# FEChem will use physical groups to number regions and boundaries
-# for a single domain, the FEChem indices are the gmsh indices minus 1
-gmsh.model.addPhysicalGroup(2, [sides[-1]], 1)  # inlet
-gmsh.model.addPhysicalGroup(2, [sides[3]], 2)  # outlet
-gmsh.model.addPhysicalGroup(2, sides[:3], 3)  # left wall
-gmsh.model.addPhysicalGroup(2, sides[4:7], 4)  # right wall
-gmsh.model.addPhysicalGroup(2, [surface], 5)  # front (y = 0)
-gmsh.model.addPhysicalGroup(2, [back], 6)  # back  (y = depth)
-gmsh.model.addPhysicalGroup(3, [volume], 1)  # domain
-
-# generate mesh
-gmsh.model.mesh.generate(3)
-gmsh.write("gmsh_channel.msh")
-gmsh.finalize()
+# export mesh
+mesh.export_mesh("gmsh_channel.msh")  # arguments: file name

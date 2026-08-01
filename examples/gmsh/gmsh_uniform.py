@@ -1,86 +1,47 @@
-import gmsh
+from fechem_mesh3d import Mesh3D
 
 # Cube with uniformly sized tet elements
 #
 # Boundaries
-# 1 - left   (-x)
-# 2 - right  (+x)
-# 3 - front  (-y)
-# 4 - back   (+y)
-# 5 - bottom (-z)
-# 6 - top    (+z)
+# 0 - left   (-x)
+# 1 - right  (+x)
+# 2 - front  (-y)
+# 3 - back   (+y)
+# 4 - bottom (-z)
+# 5 - top    (+z)
 #
-# Domains 
-# 1 - domain
+# Domains
+# 0 - domain
+#
+# FEChem uses 0-based indexing; Gmsh uses 1-based indexing
+# The Gmsh physical tags are the FEChem indices plus 1
 #
 
-# initialize gmsh
-gmsh.initialize()
-gmsh.model.add("gmsh_uniform")
+# define geometry
+mesh = Mesh3D("gmsh_uniform")
+box = mesh.add_box(0, 0, 0, 1, 1, 1)  # arguments: x_min, y_min, z_min, x_max, y_max, z_max
+mesh.finalize_geometry()  # call at the end of geometry definition
 
-# create points
-size = 0.05
-p1 = gmsh.model.geo.addPoint(0.0, 0.0, 0.0, size, 1)
-p2 = gmsh.model.geo.addPoint(1.0, 0.0, 0.0, size, 2)
-p3 = gmsh.model.geo.addPoint(1.0, 1.0, 0.0, size, 3)
-p4 = gmsh.model.geo.addPoint(0.0, 1.0, 0.0, size, 4)
-p5 = gmsh.model.geo.addPoint(0.0, 0.0, 1.0, size, 5)
-p6 = gmsh.model.geo.addPoint(1.0, 0.0, 1.0, size, 6)
-p7 = gmsh.model.geo.addPoint(1.0, 1.0, 1.0, size, 7)
-p8 = gmsh.model.geo.addPoint(0.0, 1.0, 1.0, size, 8)
+# apply sizes
+mesh.set_size(box, 0.05)  # arguments: volume, mesh size
+mesh.finalize_size()  # call at the end of size definition
 
-# create curves
-# bottom (z = 0)
-c1 = gmsh.model.geo.addLine(p1, p2, 1)   # front
-c2 = gmsh.model.geo.addLine(p2, p3, 2)   # right
-c3 = gmsh.model.geo.addLine(p3, p4, 3)   # back
-c4 = gmsh.model.geo.addLine(p4, p1, 4)   # left
-# top (z = 1)
-c5 = gmsh.model.geo.addLine(p5, p6, 5)   # front
-c6 = gmsh.model.geo.addLine(p6, p7, 6)   # right
-c7 = gmsh.model.geo.addLine(p7, p8, 7)   # back
-c8 = gmsh.model.geo.addLine(p8, p5, 8)   # left
-# vertical
-c9 = gmsh.model.geo.addLine(p1, p5, 9)   # front-left
-c10 = gmsh.model.geo.addLine(p2, p6, 10) # front-right
-c11 = gmsh.model.geo.addLine(p3, p7, 11) # back-right
-c12 = gmsh.model.geo.addLine(p4, p8, 12) # back-left
+# show mesh with domain, boundary, and interface indices
+# this will show the automatically generated indices
+mesh.show_mesh()  # call to show mesh with indices
 
-# create loops (outward normals)
-l1 = gmsh.model.geo.addCurveLoop([-c4, c12, c8, -c9], 1)       # left   (-x)
-l2 = gmsh.model.geo.addCurveLoop([c2, c11, -c6, -c10], 2)      # right  (+x)
-l3 = gmsh.model.geo.addCurveLoop([c1, c10, -c5, -c9], 3)       # front  (-y)
-l4 = gmsh.model.geo.addCurveLoop([-c3, c11, c7, -c12], 4)      # back   (+y)
-l5 = gmsh.model.geo.addCurveLoop([-c4, -c3, -c2, -c1], 5)      # bottom (-z)
-l6 = gmsh.model.geo.addCurveLoop([c5, c6, c7, c8], 6)          # top    (+z)
+# manually relabel and/or join indices
+# arguments: new index, list of (old) indices to join
+mesh.group_bnd(0, [0])  # left   (-x)
+mesh.group_bnd(1, [1])  # right  (+x)
+mesh.group_bnd(2, [2])  # front  (-y)
+mesh.group_bnd(3, [3])  # back   (+y)
+mesh.group_bnd(4, [4])  # bottom (-z)
+mesh.group_bnd(5, [5])  # top    (+z)
+mesh.update_group()  # call to update the ids
 
-# create surfaces
-s1 = gmsh.model.geo.addPlaneSurface([l1], 1)  # left
-s2 = gmsh.model.geo.addPlaneSurface([l2], 2)  # right
-s3 = gmsh.model.geo.addPlaneSurface([l3], 3)  # front
-s4 = gmsh.model.geo.addPlaneSurface([l4], 4)  # back
-s5 = gmsh.model.geo.addPlaneSurface([l5], 5)  # bottom
-s6 = gmsh.model.geo.addPlaneSurface([l6], 6)  # top
+# show updated indices
+mesh.show_mesh()
 
-# create volume
-sl1 = gmsh.model.geo.addSurfaceLoop([s1, s2, s3, s4, s5, s6], 1)
-v1 = gmsh.model.geo.addVolume([sl1], 1)
-
-# synchronize
-gmsh.model.geo.synchronize()
-
-# add physical groups
-# FEChem will use physical groups to number regions and boundaries
-# for a single domain, the FEChem indices are the gmsh indices minus 1
-gmsh.model.addPhysicalGroup(2, [s1], 1)  # left   - 1
-gmsh.model.addPhysicalGroup(2, [s2], 2)  # right  - 2
-gmsh.model.addPhysicalGroup(2, [s3], 3)  # front  - 3
-gmsh.model.addPhysicalGroup(2, [s4], 4)  # back   - 4
-gmsh.model.addPhysicalGroup(2, [s5], 5)  # bottom - 5
-gmsh.model.addPhysicalGroup(2, [s6], 6)  # top    - 6
-gmsh.model.addPhysicalGroup(3, [v1], 1)  # domain - 1
-
-# generate mesh
-gmsh.model.mesh.generate(3)
-gmsh.write("gmsh_uniform.msh")
-gmsh.finalize()
+# export mesh
+mesh.export_mesh("gmsh_uniform.msh")  # arguments: file name
