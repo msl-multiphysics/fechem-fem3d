@@ -88,12 +88,12 @@ mesh.show_mesh()  # call to show mesh with indices
 # arguments: new index, list of (old) indices to join
 mesh.group_bnd(0, [1])  # inlet
 mesh.group_bnd(1, [0])  # outlet
-mesh.group_bnd(2, [6, 5, 4])  # bottom solid
-mesh.group_bnd(3, [11, 10, 9])  # top solid
+mesh.group_bnd(2, [6, 5, 4, 7, 8])  # bottom solid
+mesh.group_bnd(3, [11, 10, 9, 12, 13])  # top solid
 mesh.group_itf(4, [14, 15, 16, 17, 18])  # bottom solid-channel interface
 mesh.group_itf(5, [23, 22, 21, 20, 19])  # top solid-channel interface
-mesh.group_bnd(6, [12, 2, 7])  # channel front (y = 0)
-mesh.group_bnd(7, [13, 3, 8])  # channel back  (y = depth)
+mesh.group_bnd(6, [2])  # channel front (y = 0)
+mesh.group_bnd(7, [3])  # channel back  (y = depth)
 mesh.update_group()  # call to update the ids
 
 # show updated indices
