@@ -87,11 +87,6 @@ fn main() -> Result<(), FEChemError> {
     let temp_bnd_u = vars.add_sclbnd_con(bnd_u, 300.0, "".to_string())?;  // temperature
     let temp_bnd_m2 = vars.add_sclbnd_con(bnd_m2, 300.0, "".to_string())?;  // temperature
 
-    // unknown interface scalars
-    // arguments: interface, initial_value, output_file
-    // lagrange multipliers are needed for continuity interfaces
-    let lmd_lm = vars.add_sclitf_unk(itf_lm, 0.0, "".to_string())?;  // lagrange multiplier
-
     // constant interface scalars
     // arguments: interface, value, output_file
     // contact resistance is needed for contact resistance interfaces
@@ -110,7 +105,7 @@ fn main() -> Result<(), FEChemError> {
     phys.add_temp_bnd(bnd_m1, temp_bnd_m1);  // arguments: boundary, T
     phys.add_temp_bnd(bnd_u, temp_bnd_u);  // arguments: boundary, T
     phys.add_temp_bnd(bnd_m2, temp_bnd_m2);  // arguments: boundary, T
-    phys.add_cont_itf(itf_lm, lmd_lm);  // arguments: interface, lagrange multiplier
+    phys.add_cont_itf(itf_lm);  // arguments: interface
     phys.add_hres_itf(itf_um, hres_um);  // arguments: interface, contact resistance
 
     // physics solver

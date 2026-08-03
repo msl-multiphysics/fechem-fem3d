@@ -1,3 +1,4 @@
+use crate::base::error::FEChemError;
 use crate::base::scl_dom::ScalarDomainType;
 use crate::base::scl_itf::ScalarInterfaceType;
 use crate::base::vars::Variables;
@@ -67,9 +68,8 @@ impl SteadyHeat {
         self.htrn_text.insert(bnd_id, text_id);
     }
 
-    pub fn add_cont_itf(&mut self, itf_id: usize, lmd_id: usize) {
+    pub fn add_cont_itf(&mut self, itf_id: usize) {
         self.cont_itf.push(itf_id);
-        self.cont_lmd.insert(itf_id, lmd_id);
     }
 
     pub fn add_hres_itf(&mut self, itf_id: usize, htrn_id: usize) {
@@ -79,7 +79,16 @@ impl SteadyHeat {
 }
 
 impl SteadyBase for SteadyHeat {
-    fn initial_matrix(&self, vars: &mut Variables) -> usize {
+    fn initial_matrix(&mut self, vars: &mut Variables) -> Result<usize, FEChemError> {
+        // auto-create missing continuity Lagrange multipliers
+        for i in 0..self.cont_itf.len() {
+            let itf_id = self.cont_itf[i];
+            if !self.cont_lmd.contains_key(&itf_id) {
+                let lmd_id = vars.add_sclitf_unk(itf_id, 0.0, "".to_string())?;
+                self.cont_lmd.insert(itf_id, lmd_id);
+            }
+        }
+
         // assign start indices for unknowns
         let mut xid = 0;
         for (&dom_id, &temp_id) in &self.itr_temp {
@@ -94,7 +103,7 @@ impl SteadyBase for SteadyHeat {
         }
 
         // return matrix size
-        xid
+        Ok(xid)
     }
     
     fn initial_dirichlet(&self, vars: &mut Variables) {

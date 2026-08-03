@@ -1,3 +1,4 @@
+use crate::base::error::FEChemError;
 use crate::base::scl_dom::ScalarDomainType;
 use crate::base::scl_itf::ScalarInterfaceType;
 use crate::base::vars::Variables;
@@ -145,9 +146,8 @@ impl TransientHeatMass {
         self.hout_bnd.push(bnd_id);
     }
 
-    pub fn add_hcnt_itf(&mut self, itf_id: usize, lmd_id: usize) {
+    pub fn add_hcnt_itf(&mut self, itf_id: usize) {
         self.hcnt_itf.push(itf_id);
-        self.hcnt_lmd.insert(itf_id, lmd_id);
     }
 
     pub fn add_hres_itf(&mut self, itf_id: usize, htrn_id: usize) {
@@ -184,9 +184,8 @@ impl TransientHeatMass {
         self.mout_bnd[comp_i].push(bnd_id);
     }
 
-    pub fn add_mcnt_itf(&mut self, comp_i: usize, itf_id: usize, lmd_id: usize) {
+    pub fn add_mcnt_itf(&mut self, comp_i: usize, itf_id: usize) {
         self.mcnt_itf[comp_i].push(itf_id);
-        self.mcnt_lmd[comp_i].insert(itf_id, lmd_id);
     }
 
     pub fn add_mres_itf(&mut self, comp_i: usize, itf_id: usize, mtrn_id: usize) {
@@ -196,7 +195,25 @@ impl TransientHeatMass {
 }
 
 impl TransientBase for TransientHeatMass {
-    fn initial_matrix(&self, vars: &mut Variables) -> usize {
+    fn initial_matrix(&mut self, vars: &mut Variables) -> Result<usize, FEChemError> {
+        // auto-create missing continuity Lagrange multipliers
+        for i in 0..self.hcnt_itf.len() {
+            let itf_id = self.hcnt_itf[i];
+            if !self.hcnt_lmd.contains_key(&itf_id) {
+                let lmd_id = vars.add_sclitf_unk(itf_id, 0.0, "".to_string())?;
+                self.hcnt_lmd.insert(itf_id, lmd_id);
+            }
+        }
+        for comp_i in 0..self.num_comp {
+            for i in 0..self.mcnt_itf[comp_i].len() {
+                let itf_id = self.mcnt_itf[comp_i][i];
+                if !self.mcnt_lmd[comp_i].contains_key(&itf_id) {
+                    let lmd_id = vars.add_sclitf_unk(itf_id, 0.0, "".to_string())?;
+                    self.mcnt_lmd[comp_i].insert(itf_id, lmd_id);
+                }
+            }
+        }
+
         // assign start indices for unknowns
         let mut xid = 0;
 
@@ -233,7 +250,7 @@ impl TransientBase for TransientHeatMass {
         }
 
         // return matrix size
-        xid
+        Ok(xid)
     }
 
     fn initial_dirichlet(&self, vars: &mut Variables) {

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 // base trait for transient solvers.
 pub trait TransientBase {
     // to be implemented in specific solver
-    fn initial_matrix(&self, vars: &mut Variables) -> usize; // computes matrix size
+    fn initial_matrix(&mut self, vars: &mut Variables) -> Result<usize, FEChemError>; // computes matrix size
     fn initial_dirichlet(&self, vars: &mut Variables); // flags dirichlet boundaries
     fn initial_operator(&mut self, vars: &mut Variables); // initializes operators
     fn assemble_matrix(&self, vars: &Variables, a_triplet: &mut Vec<Triplet<usize, usize, f64>>, b_vec: &mut Col<f64>, t: f64, dt: f64);
@@ -50,7 +50,7 @@ pub trait TransientBase {
         let time_w0 = Instant::now();
 
         // initialize operators
-        let mat_size = self.initial_matrix(vars);
+        let mat_size = self.initial_matrix(vars)?;
         self.initial_dirichlet(vars);
         self.initial_operator(vars);
 

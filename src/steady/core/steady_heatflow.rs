@@ -1,3 +1,4 @@
+use crate::base::error::FEChemError;
 use crate::base::scl_dom::ScalarDomainType;
 use crate::base::scl_itf::ScalarInterfaceType;
 use crate::base::vec_dom::VectorDomainType;
@@ -114,9 +115,8 @@ impl SteadyHeatFlow {
         self.hout_bnd.push(bnd_id);
     }
 
-    pub fn add_hcnt_itf(&mut self, itf_id: usize, lmd_id: usize) {
+    pub fn add_hcnt_itf(&mut self, itf_id: usize) {
         self.hcnt_itf.push(itf_id);
-        self.hcnt_lmd.insert(itf_id, lmd_id);
     }
 
     pub fn add_hres_itf(&mut self, itf_id: usize, htrn_id: usize) {
@@ -143,10 +143,8 @@ impl SteadyHeatFlow {
         self.pres_pres.insert(bnd_id, pres_id);
     }
 
-    pub fn add_fcnt_itf(&mut self, itf_id: usize, lmd_vel_id: usize, lmd_pres_id: usize) {
+    pub fn add_fcnt_itf(&mut self, itf_id: usize) {
         self.fcnt_itf.push(itf_id);
-        self.fcnt_lmd_vel.insert(itf_id, lmd_vel_id);
-        self.fcnt_lmd_pres.insert(itf_id, lmd_pres_id);
     }
 
     pub fn set_pres_ref(&mut self, dom_id: usize, nid: usize, pres: f64) {
@@ -158,7 +156,25 @@ impl SteadyHeatFlow {
 }
 
 impl SteadyBase for SteadyHeatFlow {
-    fn initial_matrix(&self, vars: &mut Variables) -> usize {
+    fn initial_matrix(&mut self, vars: &mut Variables) -> Result<usize, FEChemError> {
+        // auto-create missing continuity Lagrange multipliers
+        for i in 0..self.hcnt_itf.len() {
+            let itf_id = self.hcnt_itf[i];
+            if !self.hcnt_lmd.contains_key(&itf_id) {
+                let lmd_id = vars.add_sclitf_unk(itf_id, 0.0, "".to_string())?;
+                self.hcnt_lmd.insert(itf_id, lmd_id);
+            }
+        }
+        for i in 0..self.fcnt_itf.len() {
+            let itf_id = self.fcnt_itf[i];
+            if !self.fcnt_lmd_vel.contains_key(&itf_id) {
+                let lmd_vel_id = vars.add_vecitf_unk(itf_id, 0.0, 0.0, 0.0, "".to_string())?;
+                let lmd_pres_id = vars.add_sclitf_unk(itf_id, 0.0, "".to_string())?;
+                self.fcnt_lmd_vel.insert(itf_id, lmd_vel_id);
+                self.fcnt_lmd_pres.insert(itf_id, lmd_pres_id);
+            }
+        }
+
         // assign start indices for unknowns
         let mut xid = 0;
 
@@ -203,7 +219,7 @@ impl SteadyBase for SteadyHeatFlow {
         }
 
         // return matrix size
-        xid
+        Ok(xid)
     }
     
     fn initial_dirichlet(&self, vars: &mut Variables) {

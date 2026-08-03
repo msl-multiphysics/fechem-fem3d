@@ -122,12 +122,6 @@ fn main() -> Result<(), FEChemError> {
     let hflx_cf = vars.add_sclbnd_con(bnd_cf, 0.0, "".to_string())?;  // heat flux
     let hflx_ck = vars.add_sclbnd_con(bnd_ck, 0.0, "".to_string())?;  // heat flux
 
-    // unknown interface scalars
-    // arguments: interface, initial_value, output_file
-    // lagrange multipliers are needed for continuity interfaces
-    let lmd_bc = vars.add_sclitf_unk(itf_bc, 0.0, "".to_string())?;  // lagrange multiplier
-    let lmd_tc = vars.add_sclitf_unk(itf_tc, 0.0, "".to_string())?;  // lagrange multiplier
-
     // momentum transfer
 
     // unknown domain vectors
@@ -178,8 +172,8 @@ fn main() -> Result<(), FEChemError> {
     phys.add_temp_bnd(bnd_ts, temp_ts);  // arguments: boundary, T
     phys.add_hflx_bnd(bnd_cf, hflx_cf);  // arguments: boundary, q
     phys.add_hflx_bnd(bnd_ck, hflx_ck);  // arguments: boundary, q
-    phys.add_hcnt_itf(itf_bc, lmd_bc);  // arguments: interface, lagrange multiplier
-    phys.add_hcnt_itf(itf_tc, lmd_tc);  // arguments: interface, lagrange multiplier
+    phys.add_hcnt_itf(itf_bc);  // arguments: interface
+    phys.add_hcnt_itf(itf_tc);  // arguments: interface
     phys.add_flow_dom(dom_c, vel, pres, den, visc, fce);  // arguments: domain, v, p, rho, mu, f
     phys.add_vel_bnd(bnd_i, vel_i);  // arguments: boundary, v
     phys.add_pres_bnd(bnd_o, pres_o);  // arguments: boundary, p
