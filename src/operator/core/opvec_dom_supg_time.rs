@@ -20,12 +20,13 @@ pub struct OpVecDomSupgTime {
 impl OpVecDomSupgTime {
     pub fn new(dom_id: usize, den_id: usize, visc_id: usize, unk_id: usize, drv_id: usize) -> OpVecDomSupgTime {
         // adds the time-derivative SUPG residual contribution to momentum
-        // d(den_i * v_i)/dt = -div(T_i) + f_i
+        // den_i * dv_i/dt = -div(T_i) + f_i
         //
         // den - density (den_i)
         // visc - viscosity (mu)
         // unk - unknown vector (v_i)
         // drv - driving vector (v_j)
+        // non-conservative form: rho * dv/dt rather than d(rho * v)/dt
 
         // create struct
         let mut oper_supg = OpVecDomSupgTime::default();
@@ -64,14 +65,16 @@ impl OpVecDomSupgTime {
 
     pub fn apply_time(&self, vars: &Variables, a_triplet: &mut Vec<Triplet<usize, usize, f64>>, b_vec: &mut Col<f64>, t_next: f64, dt: f64, factor: f64) {
         // time derivative is discretized using backward Euler
-        // d(den * v)/dt = (den_next * v_next - den_curr * v_curr) / dt
+        // rho * dv/dt = rho_next * (v_next - v_curr) / dt
         //
         // apply the weak form of the time-derivative SUPG term
-        // tau * (v_j . grad(w), d(den * v)/dt)_dom
+        // tau * (v_j . grad(w), rho * dv/dt)_dom
         //
         // let A (in Ax = b) be the RHS of the PDE and b in the LHS
-        // add tau * (v_j . grad(w), (den_next * v_next)/dt)_dom -> add with negative sign to A
-        // add -tau * (v_j . grad(w), (den_curr * v_curr)/dt)_dom to b
+        // add tau * (v_j . grad(w), (rho_next * v_next)/dt)_dom -> add with negative sign to A
+        // add -tau * (v_j . grad(w), (rho_next * v_curr)/dt)_dom to b
+        // both terms use rho at the next time step so property variation does not
+        // create a spurious source
 
         // get objects
         let dom = &vars.dom[self.dom_id];
@@ -102,24 +105,19 @@ impl OpVecDomSupgTime {
 
             // assemble local matrix
             for qid in 0..num_quad {
-                // next time step (tau and streamline weight from current iterate)
+                // next time step density used for both next and previous contributions
                 let den = den_scl.compute_quad(vars, eid, qid, t_next);
                 let visc = visc_scl.compute_quad(vars, eid, qid, t_next);
                 let (drv_x, drv_y, drv_z) = drv_vec.compute_quad(vars, eid, qid, t_next);  // lag the driving vector by 1 iteration
                 let tau = self.compute_tau(den, visc, drv_x, drv_y, drv_z, &jac_met[qid]);
                 let coeff = -factor * quad_w[qid] * tau * den * jac_det[qid] / dt;
 
-                // current time step
-                let t_curr = t_next - dt;
-                let den_curr = den_scl.compute_quad_prev(vars, eid, qid, t_curr);
-                let coeff_curr = -factor * quad_w[qid] * tau * den_curr * jac_det[qid] / dt;
-
                 // load entries
                 for v in 0..num_node {
                     let drv_grad_v = drv_x * quad_gnx[qid][v] + drv_y * quad_gny[qid][v] + drv_z * quad_gnz[qid][v];
                     for j in 0..num_node {
                         an_loc[v][j] += coeff * drv_grad_v * quad_n[qid][j];
-                        ac_loc[v][j] += coeff_curr * drv_grad_v * quad_n[qid][j];
+                        ac_loc[v][j] += coeff * drv_grad_v * quad_n[qid][j];
                     }
                 }
             }

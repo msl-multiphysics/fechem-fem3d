@@ -16,7 +16,7 @@ pub struct OpVecBndPressure {
 impl OpVecBndPressure {
     pub fn new(bnd_id: usize, pres_id: usize, unk_id: usize) -> OpVecBndPressure {
         // applies a pressure BC to the momentum transport equation
-        // d(den_i * v_i)/dt = -div(T_i) + f_i
+        // den_i * dv_i/dt = -den_i * v_j . grad(v_i) - div(T_i^visc) + f_i
         // T_i += -grad(p)
         //
         // pres - prescribed pressure (p)

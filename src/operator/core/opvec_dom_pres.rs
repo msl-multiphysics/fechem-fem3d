@@ -16,7 +16,7 @@ pub struct OpVecDomPressure {
 impl OpVecDomPressure {
     pub fn new(dom_id: usize, unk_id: usize, pres_id: usize) -> OpVecDomPressure {
         // adds the pressure gradient term to the momentum transport equation
-        // d(den_i * v_i)/dt = -div(T_i) + f_i
+        // den_i * dv_i/dt = -den_i * v_j . grad(v_i) - div(T_i^visc) + f_i
         // T_i += -grad(p)
         // 
         // unk - unknown vector (v_i)

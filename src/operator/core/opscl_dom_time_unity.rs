@@ -15,10 +15,11 @@ pub struct OpSclDomTimeUnity {
 impl OpSclDomTimeUnity {
     pub fn new(dom_id: usize, unk_id: usize) -> OpSclDomTimeUnity {
         // adds the time derivative term to scalar transport equations
-        // dc_i/dt = -div(N_i) + R_i
+        // dc_i/dt = -v . grad(c_i) - div(N_i^diff) + R_i
         // 
         // unk - unknown scalar (c_i)
         // weight is unity (1)
+        // non-conservative form
 
         // create struct
         let mut oper_time = OpSclDomTimeUnity::default();

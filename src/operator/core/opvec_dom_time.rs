@@ -16,10 +16,11 @@ pub struct OpVecDomTime {
 impl OpVecDomTime {
     pub fn new(dom_id: usize, den_id: usize, unk_id: usize) -> OpVecDomTime {
         // adds the time derivative term to vector transport equations
-        // d(den_i * v_i)/dt = -div(T_i) + f_i
+        // den_i * dv_i/dt = -div(T_i) + f_i
         // 
         // den - density (den_i)
         // unk - unknown vector (v_i)
+        // non-conservative form: rho * dv/dt rather than d(rho * v)/dt
 
         // create struct
         let mut oper_time = OpVecDomTime::default();
@@ -33,14 +34,16 @@ impl OpVecDomTime {
 
     pub fn apply_time(&self, vars: &Variables, a_triplet: &mut Vec<Triplet<usize, usize, f64>>, b_vec: &mut Col<f64>, t_next: f64, dt: f64, factor: f64) {
         // time derivative is discretized using backward Euler
-        // d(den * v)/dt = (den_next * v_next - den_curr * v_curr) / dt
+        // rho * dv/dt = rho_next * (v_next - v_curr) / dt
         // 
         // apply the weak form of the time derivative term
-        // (d(den * v)/dt, w)_dom = ((den_next * v_next)/dt, w)_dom - ((den_curr * v_curr)/dt, w)_dom
+        // (rho * dv/dt, w)_dom = (rho_next * v_next/dt, w)_dom - (rho_next * v_curr/dt, w)_dom
         // 
         // let A (in Ax = b) be the RHS of the PDE and b in the LHS
-        // add ((den_next * v_next)/dt, w)_dom to b -> add -((den_next * v_next)/dt, w)_dom to b
-        // add -((den_curr * v_curr)/dt, w)_dom to b
+        // add (rho_next * v_next/dt, w)_dom to b -> add -(rho_next * v_next/dt, w)_dom to b
+        // add -(rho_next * v_curr/dt, w)_dom to b
+        // both terms use rho at the next time step so property variation does not
+        // create a spurious source
         
         // get objects
         let dom = &vars.dom[self.dom_id];
@@ -65,20 +68,15 @@ impl OpVecDomTime {
 
             // assemble local mass matrix
             for qid in 0..num_quad {
-                // next time step
+                // next time step density used for both next and previous contributions
                 let den = den_scl.compute_quad(vars, eid, qid, t_next);
                 let coeff = -factor * quad_w[qid] * den * jac_det[qid] / dt;
-
-                // current time step
-                let t_curr = t_next - dt;
-                let den_curr = den_scl.compute_quad_prev(vars, eid, qid, t_curr);
-                let coeff_curr = -factor * quad_w[qid] * den_curr * jac_det[qid] / dt;
 
                 // load entries
                 for v in 0..num_node {
                     for j in 0..num_node {
                         an_loc[v][j] += coeff * quad_n[qid][v] * quad_n[qid][j];
-                        ac_loc[v][j] += coeff_curr * quad_n[qid][v] * quad_n[qid][j];
+                        ac_loc[v][j] += coeff * quad_n[qid][v] * quad_n[qid][j];
                     }
                 }
             }

@@ -320,7 +320,7 @@ impl SteadyBase for SteadyHeatFlow {
             let oper_src = OpSclDomSource::new(dom_id, hsrc_id, temp_id);
             self.oper_itr_heat.push((oper_cond, oper_src));
 
-            // advective heat transport on overlapping heat+flow domains
+            // non-conservative advective heat transport on overlapping heat+flow domains
             if self.itr_vel.contains_key(&dom_id) {
                 let vel_id = self.itr_vel[&dom_id];
                 let oper_adv = OpSclDomAdvection::new(dom_id, vlcp_id, vel_id, temp_id);
@@ -357,7 +357,7 @@ impl SteadyBase for SteadyHeatFlow {
             self.oper_bnd_htrn.push(oper_htrn);
         }
 
-        // heat boundary outflow operator
+        // heat boundary outflow marker (no-op under non-conservative advection)
         for &bnd_id in &self.hout_bnd {
             let dom_id = vars.bnd[bnd_id].dom_id;
             let dom_temp_id = self.itr_temp[&dom_id];

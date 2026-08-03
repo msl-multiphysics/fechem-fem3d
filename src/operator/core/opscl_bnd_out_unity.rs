@@ -15,16 +15,15 @@ pub struct OpSclBndOutflowUnity {
 
 impl OpSclBndOutflowUnity {
     pub fn new(bnd_id: usize, vel_id: usize, unk_id: usize) -> OpSclBndOutflowUnity {
-        // applies an outflow BC to scalar transport equations
-        // dc_i/dt = -div(N_i) + R_i
-        // N_i += c_i * v
-        // N_i . n = c_i * v . n
+        // marks an outflow boundary for scalar transport equations
+        // dc_i/dt = -v . grad(c_i) - div(N_i^diff) + R_i
         //
         // vel - velocity vector (v)
         // unk - unknown scalar (c_i)
         // weight is unity (1)
-        // n is the outward normal from the boundary
-        // completes the boundary term omitted by OpSclDomAdvectionUnity
+        // non-conservative advection has no integrated-by-parts outflow term,
+        // so this operator assembles nothing; it exists to preserve the
+        // add_mout_bnd API used by solvers and examples
 
         // create struct
         let mut oper_out = OpSclBndOutflowUnity::default();
@@ -38,71 +37,8 @@ impl OpSclBndOutflowUnity {
 }
 
 impl OperatorBase for OpSclBndOutflowUnity {
-    fn apply(&self, vars: &Variables, a_triplet: &mut Vec<Triplet<usize, usize, f64>>, _b_vec: &mut Col<f64>, _t: f64, factor: f64) {
-        // applies the boundary term from the weak form of the advective term
-        // -(div(c * v), w)_dom = +(c * v, grad(w))_dom - (c * v . n, w)_bnd
-        //
-        // let A (in Ax = b) be the RHS of the PDE and b in the LHS
-        // add -(c * v . n, w)_bnd to A
-        // v is lagged by 1 iteration
-
-        // get objects
-        let bnd = &vars.bnd[self.bnd_id];
-        let itgbnd = &vars.itg_bnd[self.bnd_id];
-        let vel_vec = &vars.vec_dom[self.vel_id];
-        let unk_scl = &vars.scl_dom[self.unk_id];
-
-        // iterate over elements
-        for eid in 0..bnd.num_elem {
-            // step 1: assemble local matrix
-
-            // initialize local matrix
-            let num_node = bnd.elem_node[eid];
-            let mut a_loc = vec![vec![0.0; num_node]; num_node];
-
-            // get quadrature point data
-            let num_quad = itgbnd.num_quad[eid];
-            let quad_w = &itgbnd.quad_w[eid];
-            let quad_n = &itgbnd.quad_n[eid];
-            let jac_mat = &itgbnd.jac_mat[eid];
-
-            // assemble local matrix
-            for qid in 0..num_quad {
-                let (vel_x, vel_y, vel_z) = vel_vec.compute_quad_unknown_boundary(bnd, itgbnd, eid, qid);  // lag the velocity by 1 iteration
-                // outward normal stored in the jacobian (third column = ta × tb)
-                let normal_x = jac_mat[qid][0][2];
-                let normal_y = jac_mat[qid][1][2];
-                let normal_z = jac_mat[qid][2][2];
-                let vn = vel_x * normal_x + vel_y * normal_y + vel_z * normal_z;
-                let coeff = -factor * quad_w[qid] * vn;  // weight = 1
-                for v in 0..num_node {
-                    for j in 0..num_node {
-                        a_loc[v][j] += coeff * quad_n[qid][v] * quad_n[qid][j];
-                    }
-                }
-            }
-
-            // step 2: add to global matrix
-
-            // iterate over nodes in element
-            let node_id = &bnd.elem_node_id[eid];
-            for v in 0..num_node {
-                // get node ids
-                let nid_bnd_v = node_id[v];
-                let nid_dom_v = bnd.node_bnd_dom_id[nid_bnd_v];
-
-                // skip if dirichlet BC
-                if unk_scl.node_dir[nid_dom_v] {
-                    continue;
-                }
-
-                // add to global matrix
-                for j in 0..num_node {
-                    let nid_bnd_j = node_id[j];
-                    let nid_dom_j = bnd.node_bnd_dom_id[nid_bnd_j];
-                    self.add_a_scldom(vars, a_triplet, self.unk_id, nid_dom_v, self.unk_id, nid_dom_j, a_loc[v][j]);
-                }
-            }
-        }
+    fn apply(&self, _vars: &Variables, _a_triplet: &mut Vec<Triplet<usize, usize, f64>>, _b_vec: &mut Col<f64>, _t: f64, _factor: f64) {
+        // non-conservative / convective advection does not produce a boundary
+        // flux term from integration by parts, so no contribution is assembled
     }
 }

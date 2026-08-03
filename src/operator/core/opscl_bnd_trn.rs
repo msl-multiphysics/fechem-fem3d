@@ -17,7 +17,7 @@ pub struct OpSclBndTransfer {
 impl OpSclBndTransfer {
     pub fn new(bnd_id: usize, trn_id: usize, ext_id: usize, unk_id: usize) -> OpSclBndTransfer {
         // applies a transfer BC
-        // d(m_i * c_i)/dt = -div(N_i) + R_i
+        // m_i * dc_i/dt = -m_i * v . grad(c_i) - div(N_i^diff) + R_i
         // N_i . n = h_i * (c_i - c_ext)
         // 
         // trn - transfer coefficient (h_i)

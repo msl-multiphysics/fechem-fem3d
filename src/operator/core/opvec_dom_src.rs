@@ -17,7 +17,7 @@ pub struct OpVecDomSource {
 impl OpVecDomSource {
     pub fn new(dom_id: usize, src_id: usize, unk_id: usize) -> OpVecDomSource {
         // adds the source term to the momentum transport equation
-        // d(den_i * v_i)/dt = -div(T_i) + f_i
+        // den_i * dv_i/dt = -den_i * v_j . grad(v_i) - div(T_i^visc) + f_i
         // 
         // src - source vector (f_i)
         // unk - unknown vector (v_i)

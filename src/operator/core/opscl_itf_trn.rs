@@ -17,7 +17,7 @@ pub struct OpSclItfTransfer {
 impl OpSclItfTransfer {
     pub fn new(itf_id: usize, trn_id: usize, unk1_id: usize, unk2_id: usize) -> OpSclItfTransfer {
         // applies a transfer BC at the interface
-        // d(m_i * c_i)/dt = -div(N_i) + R_i
+        // m_i * dc_i/dt = -m_i * v . grad(c_i) - div(N_i^diff) + R_i
         // N1 . n1 = h * (c1 - c2)
         // N2 . n2 = -N1 . n1
         // 

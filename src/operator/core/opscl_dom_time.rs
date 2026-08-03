@@ -16,10 +16,11 @@ pub struct OpSclDomTime {
 impl OpSclDomTime {
     pub fn new(dom_id: usize, wgt_id: usize, unk_id: usize) -> OpSclDomTime {
         // adds the time derivative term to scalar transport equations
-        // d(m_i * c_i)/dt = -div(N_i) + R_i
+        // m_i * dc_i/dt = -m_i * v . grad(c_i) - div(N_i^diff) + R_i
         // 
         // wgt - mass scalar (m_i)
         // unk - unknown scalar (c_i)
+        // non-conservative form: m * dc/dt rather than d(m * c)/dt
 
         // create struct
         let mut oper_time = OpSclDomTime::default();
@@ -33,14 +34,16 @@ impl OpSclDomTime {
 
     pub fn apply_time(&self, vars: &Variables, a_triplet: &mut Vec<Triplet<usize, usize, f64>>, b_vec: &mut Col<f64>, t_next: f64, dt: f64, factor: f64) {
         // time derivative is discretized using backward Euler
-        // d(m * c)/dt = (m_next * c_next - m_curr * c_curr) / dt
+        // m * dc/dt = m_next * (c_next - c_curr) / dt
         // 
         // apply the weak form of the time derivative term
-        // (d(m * c)/dt, w)_dom = ((m_next * c_next)/dt, w)_dom - ((m_curr * c_curr)/dt, w)_dom
+        // (m * dc/dt, w)_dom = (m_next * c_next/dt, w)_dom - (m_next * c_curr/dt, w)_dom
         // 
         // let A (in Ax = b) be the RHS of the PDE and b in the LHS
-        // add ((m_next * c_next)/dt, w)_dom to b -> add -((m_next * c_next)/dt, w)_dom to b
-        // add -((m_curr * c_curr)/dt, w)_dom to b
+        // add (m_next * c_next/dt, w)_dom to b -> add -(m_next * c_next/dt, w)_dom to b
+        // add -(m_next * c_curr/dt, w)_dom to b
+        // both terms use m at the next time step so property variation does not
+        // create a spurious source
         
         // get objects
         let dom = &vars.dom[self.dom_id];
@@ -65,20 +68,15 @@ impl OpSclDomTime {
 
             // assemble local mass matrix
             for qid in 0..num_quad {
-                // next time step
+                // next time step weight used for both next and previous contributions
                 let wgt = wgt_scl.compute_quad(vars, eid, qid, t_next);
                 let coeff = -factor * quad_w[qid] * wgt * jac_det[qid] / dt;
-
-                // current time step
-                let t_curr = t_next - dt;
-                let wgt_curr = wgt_scl.compute_quad_prev(vars, eid, qid, t_curr);
-                let coeff_curr = -factor * quad_w[qid] * wgt_curr * jac_det[qid] / dt;
 
                 // load entries
                 for v in 0..num_node {
                     for j in 0..num_node {
                         an_loc[v][j] += coeff * quad_n[qid][v] * quad_n[qid][j];
-                        ac_loc[v][j] += coeff_curr * quad_n[qid][v] * quad_n[qid][j];
+                        ac_loc[v][j] += coeff * quad_n[qid][v] * quad_n[qid][j];
                     }
                 }
             }

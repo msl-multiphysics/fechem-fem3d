@@ -17,7 +17,7 @@ pub struct OpVecDomDiffusion {
 impl OpVecDomDiffusion {
     pub fn new(dom_id: usize, visc_id: usize, unk_id: usize, drv_id: usize) -> OpVecDomDiffusion {
         // adds the diffusion term to the momentum transport equation
-        // d(den_i * v_i)/dt = -div(T_i) + f_i
+        // den_i * dv_i/dt = -den_i * v_j . grad(v_i) - div(T_i^visc) + f_i
         // T_i += -mu * (grad(v) + grad(v)^T) + (2/3) * mu * div(v) * I
         // 
         // visc - viscosity (mu)

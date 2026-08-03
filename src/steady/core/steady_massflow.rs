@@ -363,7 +363,7 @@ impl SteadyBase for SteadyMassFlow {
                     self.oper_itr_diff.push(oper_diff);
                 }
 
-                // advective mass transport on overlapping mass+flow domains
+                // non-conservative advective mass transport on overlapping mass+flow domains
                 if self.itr_vel.contains_key(&dom_id) {
                     let vel_id = self.itr_vel[&dom_id];
                     let tau_diff_id = self.itr_diff[comp_i][&dom_id][&comp_i];
@@ -406,7 +406,7 @@ impl SteadyBase for SteadyMassFlow {
                 self.oper_bnd_mtrn.push(oper_mtrn);
             }
 
-            // boundary outflow operator
+            // boundary outflow marker (no-op under non-conservative advection)
             for &bnd_id in &self.mout_bnd[comp_i] {
                 let dom_id = vars.bnd[bnd_id].dom_id;
                 let dom_conc_id = self.itr_conc[comp_i][&dom_id];

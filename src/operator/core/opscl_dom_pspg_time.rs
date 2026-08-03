@@ -26,6 +26,7 @@ impl OpSclDomPspgTime {
         // visc - viscosity (mu)
         // vel - velocity (v)
         // unk - unknown scalar (equation added to rows of this scalar; e.g., pressure)
+        // PSPG residual uses the non-conservative momentum time term rho * dv/dt
 
         // create struct
         let mut oper_pspg = OpSclDomPspgTime::default();
@@ -64,14 +65,16 @@ impl OpSclDomPspgTime {
 
     pub fn apply_time(&self, vars: &Variables, a_triplet: &mut Vec<Triplet<usize, usize, f64>>, b_vec: &mut Col<f64>, t_next: f64, dt: f64, factor: f64) {
         // time derivative is discretized using backward Euler
-        // d(den * v)/dt = (den_next * v_next - den_curr * v_curr) / dt
+        // rho * dv/dt = rho_next * (v_next - v_curr) / dt
         //
         // apply the weak form of the time-derivative PSPG term
-        // tau * (grad(w), d(den * v)/dt)_dom
+        // tau * (grad(w), rho * dv/dt)_dom
         //
         // let A (in Ax = b) be the RHS of the PDE and b in the LHS
-        // add tau * (grad(w), (den_next * v_next)/dt)_dom -> add with negative sign to A
-        // add -tau * (grad(w), (den_curr * v_curr)/dt)_dom to b
+        // add tau * (grad(w), (rho_next * v_next)/dt)_dom -> add with negative sign to A
+        // add -tau * (grad(w), (rho_next * v_curr)/dt)_dom to b
+        // both terms use rho at the next time step so property variation does not
+        // create a spurious source
 
         // get objects
         let dom = &vars.dom[self.dom_id];
@@ -106,17 +109,12 @@ impl OpSclDomPspgTime {
 
             // assemble local matrix
             for qid in 0..num_quad {
-                // next time step (tau from current iterate)
+                // next time step density used for both next and previous contributions
                 let den = den_scl.compute_quad(vars, eid, qid, t_next);
                 let visc = visc_scl.compute_quad(vars, eid, qid, t_next);
                 let (vel_x, vel_y, vel_z) = vel_vec.compute_quad(vars, eid, qid, t_next);  // lag the velocity by 1 iteration
                 let tau = self.compute_tau(den, visc, vel_x, vel_y, vel_z, &jac_met[qid]);
                 let coeff = -factor * quad_w[qid] * tau * den * jac_det[qid] / dt;
-
-                // current time step
-                let t_curr = t_next - dt;
-                let den_curr = den_scl.compute_quad_prev(vars, eid, qid, t_curr);
-                let coeff_curr = -factor * quad_w[qid] * tau * den_curr * jac_det[qid] / dt;
 
                 // load entries
                 for v in 0..num_node {
@@ -124,9 +122,9 @@ impl OpSclDomPspgTime {
                         anx_loc[v][j] += coeff * quad_gnx[qid][v] * quad_n[qid][j];
                         any_loc[v][j] += coeff * quad_gny[qid][v] * quad_n[qid][j];
                         anz_loc[v][j] += coeff * quad_gnz[qid][v] * quad_n[qid][j];
-                        acx_loc[v][j] += coeff_curr * quad_gnx[qid][v] * quad_n[qid][j];
-                        acy_loc[v][j] += coeff_curr * quad_gny[qid][v] * quad_n[qid][j];
-                        acz_loc[v][j] += coeff_curr * quad_gnz[qid][v] * quad_n[qid][j];
+                        acx_loc[v][j] += coeff * quad_gnx[qid][v] * quad_n[qid][j];
+                        acy_loc[v][j] += coeff * quad_gny[qid][v] * quad_n[qid][j];
+                        acz_loc[v][j] += coeff * quad_gnz[qid][v] * quad_n[qid][j];
                     }
                 }
             }

@@ -19,12 +19,13 @@ pub struct OpSclDomSupgTimeUnity {
 impl OpSclDomSupgTimeUnity {
     pub fn new(dom_id: usize, tau_diff_id: usize, vel_id: usize, unk_id: usize) -> OpSclDomSupgTimeUnity {
         // adds the time-derivative SUPG residual contribution to scalar transport
-        // dc_i/dt = -div(c_i * v - D_ij * grad(c_j)) + R_i
+        // dc_i/dt = -v . grad(c_i) + div(D_ij * grad(c_j)) + R_i
         //
         // tau_diff - effective diffusion coefficient used in tau (normally D_ii)
         // vel - velocity vector (v)
         // unk - unknown scalar (c_i)
         // weight is unity (1)
+        // non-conservative / convective residual
 
         // create struct
         let mut oper_supg = OpSclDomSupgTimeUnity::default();

@@ -16,7 +16,7 @@ pub struct OpSclBndNeumann {
 impl OpSclBndNeumann {
     pub fn new(bnd_id: usize, flx_id: usize, unk_id: usize) -> OpSclBndNeumann {
         // applies a Neumann BC
-        // d(m_i * c_i)/dt = -div(N_i) + R_i
+        // m_i * dc_i/dt = -m_i * v . grad(c_i) - div(N_i^diff) + R_i
         // N_i . n = F_i
         // 
         // flx - prescribed normal outward flux (F_i)

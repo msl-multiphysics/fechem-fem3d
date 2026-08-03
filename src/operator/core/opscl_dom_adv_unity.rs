@@ -16,12 +16,12 @@ pub struct OpSclDomAdvectionUnity {
 impl OpSclDomAdvectionUnity {
     pub fn new(dom_id: usize, vel_id: usize, unk_id: usize) -> OpSclDomAdvectionUnity {
         // adds the advective term to scalar transport equations
-        // dc_i/dt = -div(N_i) + R_i
-        // N_i += c_i * v
+        // dc_i/dt = -v . grad(c_i) - div(N_i^diff) + R_i
         // 
         // vel - velocity vector (v)
         // unk - unknown scalar (c_i)
         // weight is unity (1)
+        // non-conservative / convective form
 
         // create struct
         let mut oper_adv = OpSclDomAdvectionUnity::default();
@@ -37,11 +37,11 @@ impl OpSclDomAdvectionUnity {
 impl OperatorBase for OpSclDomAdvectionUnity {
     fn apply(&self, vars: &Variables, a_triplet: &mut Vec<Triplet<usize, usize, f64>>, _b_vec: &mut Col<f64>, t: f64, factor: f64) {
         // applies the weak form of the advective term
-        // -(div(c * v), w)_dom = +(c * v, grad(w))_dom - (c * v . n, w)_bnd
+        // -(v . grad(c), w)_dom
         //
         // let A (in Ax = b) be the RHS of the PDE and b in the LHS
-        // add +(c * v, grad(w))_dom to A
-        // the boundary term is assembled separately by OpSclBndOutflowUnity
+        // add -(v . grad(c), w)_dom to A
+        // no boundary term; the convective form does not integrate by parts
         // v is lagged by 1 iteration
     
         // get objects
@@ -70,10 +70,10 @@ impl OperatorBase for OpSclDomAdvectionUnity {
             // assemble local matrix
             for qid in 0..num_quad {
                 let (vel_x, vel_y, vel_z) = vel_vec.compute_quad(vars, eid, qid, t);  // lag the velocity by 1 iteration
-                let coeff = factor * quad_w[qid] * jac_det[qid];  // weight = 1
+                let coeff = -factor * quad_w[qid] * jac_det[qid];  // weight = 1
                 for v in 0..num_node {
                     for j in 0..num_node {
-                        a_loc[v][j] += coeff * (vel_x * quad_gnx[qid][v] + vel_y * quad_gny[qid][v] + vel_z * quad_gnz[qid][v]) * quad_n[qid][j];
+                        a_loc[v][j] += coeff * (vel_x * quad_gnx[qid][j] + vel_y * quad_gny[qid][j] + vel_z * quad_gnz[qid][j]) * quad_n[qid][v];
                     }
                 }
             }

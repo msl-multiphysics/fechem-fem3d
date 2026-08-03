@@ -21,7 +21,7 @@ pub struct OpSclDomSupgSteadyUnity {
 impl OpSclDomSupgSteadyUnity {
     pub fn new(dom_id: usize, tau_diff_id: usize, vel_id: usize, src_id: usize, unk_id: usize, diff_drv_ids: Vec<(usize, usize)>) -> OpSclDomSupgSteadyUnity {
         // adds steady SUPG stabilization to a scalar transport equation
-        // dc_i/dt = -div(c_i * v - sum_j(D_ij * grad(c_j))) + R_i
+        // dc_i/dt = -v . grad(c_i) + div(sum_j(D_ij * grad(c_j))) + R_i
         //
         // tau_diff - effective diffusion coefficient used in tau (normally D_ii)
         // vel - velocity vector (v)
@@ -29,6 +29,7 @@ impl OpSclDomSupgSteadyUnity {
         // unk - unknown scalar (c_i)
         // diff_drv_ids - (D_ij, c_j) pairs in the diffusive flux
         // weight is unity (1)
+        // non-conservative / convective residual
 
         // create struct
         let mut oper_supg = OpSclDomSupgSteadyUnity::default();
@@ -66,7 +67,7 @@ impl OpSclDomSupgSteadyUnity {
 impl OperatorBase for OpSclDomSupgSteadyUnity {
     fn apply(&self, vars: &Variables, a_triplet: &mut Vec<Triplet<usize, usize, f64>>, b_vec: &mut Col<f64>, t: f64, factor: f64) {
         // applies the weak form of the steady SUPG stabilization term
-        // tau * (v . grad(w), div(c * v) - div(sum_j(D_ij * grad(c_j))) - R_i)_dom
+        // tau * (v . grad(w), v . grad(c) - div(sum_j(D_ij * grad(c_j))) - R_i)_dom
         // on P1 elements, div(D_ij * grad(c_j)) reduces to grad(D_ij) . grad(c_j)
         //
         // let A (in Ax = b) be the RHS of the PDE and b in the LHS
@@ -93,7 +94,6 @@ impl OperatorBase for OpSclDomSupgSteadyUnity {
             // get quadrature point data
             let num_quad = itgdom.num_quad[eid];
             let quad_w = &itgdom.quad_w[eid];
-            let quad_n = &itgdom.quad_n[eid];
             let quad_gnx = &itgdom.quad_gnx[eid];
             let quad_gny = &itgdom.quad_gny[eid];
             let quad_gnz = &itgdom.quad_gnz[eid];
@@ -105,8 +105,6 @@ impl OperatorBase for OpSclDomSupgSteadyUnity {
                 let tau_diff = tau_diff_scl.compute_quad(vars, eid, qid, t);
                 let src = src_scl.compute_quad(vars, eid, qid, t);
                 let (vel_x, vel_y, vel_z) = vel_vec.compute_quad(vars, eid, qid, t);  // lag the velocity by 1 iteration
-                let vel_grad = vel_vec.compute_quad_grad(vars, eid, qid, t);
-                let div_vel = vel_grad[0][0] + vel_grad[1][1] + vel_grad[2][2];
                 let tau = self.compute_tau(tau_diff, vel_x, vel_y, vel_z, &jac_met[qid]);
                 let coeff = -factor * quad_w[qid] * tau * jac_det[qid];
 
@@ -114,8 +112,8 @@ impl OperatorBase for OpSclDomSupgSteadyUnity {
                     let vel_grad_v = vel_x * quad_gnx[qid][v] + vel_y * quad_gny[qid][v] + vel_z * quad_gnz[qid][v];
                     for j in 0..num_node {
                         let vel_grad_j = vel_x * quad_gnx[qid][j] + vel_y * quad_gny[qid][j] + vel_z * quad_gnz[qid][j];
-                        let div_adv_j = vel_grad_j + div_vel * quad_n[qid][j];
-                        adv_loc[v][j] += coeff * vel_grad_v * div_adv_j;
+                        // convective residual: v . grad(c)
+                        adv_loc[v][j] += coeff * vel_grad_v * vel_grad_j;
                     }
                     b_loc[v] += coeff * vel_grad_v * src;
                 }

@@ -17,12 +17,12 @@ pub struct OpVecDomAdvection {
 impl OpVecDomAdvection {
     pub fn new(dom_id: usize, den_id: usize, unk_id: usize, drv_id: usize) -> OpVecDomAdvection {
         // adds the advective term to the momentum transport equation
-        // d(den_i * v_i)/dt = -div(T_i) + f_i
-        // T_i += den_i * v_i * v_j
+        // den_i * dv_i/dt = -den_i * v_j . grad(v_i) - div(T_i^visc) + f_i
         // 
         // den - density (den_i)
         // unk - unknown vector (v_i)
         // drv - driving vector (v_j)
+        // non-conservative / convective form
 
         // create struct
         let mut oper_adv = OpVecDomAdvection::default();

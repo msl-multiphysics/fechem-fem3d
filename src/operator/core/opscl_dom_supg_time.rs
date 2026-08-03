@@ -20,12 +20,13 @@ pub struct OpSclDomSupgTime {
 impl OpSclDomSupgTime {
     pub fn new(dom_id: usize, wgt_id: usize, tau_diff_id: usize, vel_id: usize, unk_id: usize) -> OpSclDomSupgTime {
         // adds the time-derivative SUPG residual contribution to scalar transport
-        // d(m_i * c_i)/dt = -div(m_i * c_i * v - D_ij * grad(c_j)) + R_i
+        // m_i * dc_i/dt = -m_i * v . grad(c_i) + div(D_ij * grad(c_j)) + R_i
         //
         // wgt - weighting scalar (m_i)
         // tau_diff - effective diffusion coefficient used in tau (normally D_ii)
         // vel - velocity vector (v)
         // unk - unknown scalar (c_i)
+        // non-conservative form: m * dc/dt rather than d(m * c)/dt
 
         // create struct
         let mut oper_supg = OpSclDomSupgTime::default();
@@ -64,12 +65,14 @@ impl OpSclDomSupgTime {
 
     pub fn apply_time(&self, vars: &Variables, a_triplet: &mut Vec<Triplet<usize, usize, f64>>, b_vec: &mut Col<f64>, t_next: f64, dt: f64, factor: f64) {
         // time derivative is discretized using backward Euler
-        // d(m * c)/dt = (m_next * c_next - m_curr * c_curr) / dt
+        // m * dc/dt = m_next * (c_next - c_curr) / dt
         //
-        // applies tau * (v . grad(w), d(m * c)/dt)_dom
+        // applies tau * (v . grad(w), m * dc/dt)_dom
         //
         // let A (in Ax = b) be the RHS of the PDE and b in the LHS
         // add the next-time contribution to A and the previous-time contribution to b
+        // both terms use m at the next time step so property variation does not
+        // create a spurious source
 
         // get objects
         let dom = &vars.dom[self.dom_id];
@@ -100,24 +103,19 @@ impl OpSclDomSupgTime {
 
             // assemble local matrices
             for qid in 0..num_quad {
-                // next time step (tau and streamline weight from current iterate)
+                // next time step weight used for both next and previous contributions
                 let wgt = wgt_scl.compute_quad(vars, eid, qid, t_next);
                 let tau_diff = tau_diff_scl.compute_quad(vars, eid, qid, t_next);
                 let (vel_x, vel_y, vel_z) = vel_vec.compute_quad(vars, eid, qid, t_next);  // lag the velocity by 1 iteration
                 let tau = self.compute_tau(wgt, tau_diff, vel_x, vel_y, vel_z, &jac_met[qid]);
                 let coeff = -factor * quad_w[qid] * tau * wgt * jac_det[qid] / dt;
 
-                // current time step
-                let t_curr = t_next - dt;
-                let wgt_curr = wgt_scl.compute_quad_prev(vars, eid, qid, t_curr);
-                let coeff_curr = -factor * quad_w[qid] * tau * wgt_curr * jac_det[qid] / dt;
-
                 // load entries
                 for v in 0..num_node {
                     let vel_grad_v = vel_x * quad_gnx[qid][v] + vel_y * quad_gny[qid][v] + vel_z * quad_gnz[qid][v];
                     for j in 0..num_node {
                         an_loc[v][j] += coeff * vel_grad_v * quad_n[qid][j];
-                        ac_loc[v][j] += coeff_curr * vel_grad_v * quad_n[qid][j];
+                        ac_loc[v][j] += coeff * vel_grad_v * quad_n[qid][j];
                     }
                 }
             }

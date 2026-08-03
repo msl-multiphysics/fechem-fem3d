@@ -22,7 +22,7 @@ pub struct OpVecDomSupgSteady {
 impl OpVecDomSupgSteady {
     pub fn new(dom_id: usize, den_id: usize, visc_id: usize, unk_id: usize, pres_id: usize, fce_id: usize, drv_id: usize) -> OpVecDomSupgSteady {
         // adds steady SUPG stabilization to the momentum transport equation
-        // d(den_i * v_i)/dt = -div(T_i) + f_i
+        // den_i * dv_i/dt = -den_i * v_j . grad(v_i) - div(T_i^visc) + f_i
         // 
         // den - density (den_i)
         // visc - viscosity (mu)
@@ -30,6 +30,7 @@ impl OpVecDomSupgSteady {
         // pres - pressure (p)
         // fce - body force (f)
         // drv - driving vector (v_j)
+        // non-conservative / convective residual
 
         // create struct
         let mut oper_supg = OpVecDomSupgSteady::default();
