@@ -91,13 +91,18 @@ impl OperatorBase for OpSclDomDivergence {
                 if unk_scl.node_dir[nid_v] {
                     continue;
                 }
+                let (row_scl, row_nid) = if unk_scl.node_cont[nid_v] {
+                    (unk_scl.node_cont_scl[nid_v], unk_scl.node_cont_nid[nid_v])
+                } else {
+                    (self.unk_id, nid_v)
+                };
                 
                 // add to global matrix
                 for j in 0..num_node {
                     let nid_j = node_id[j];
-                    self.add_a_scldom_vecdom(vars, a_triplet, self.unk_id, nid_v, self.vel_id, 0, nid_j, ax_loc[v][j]);
-                    self.add_a_scldom_vecdom(vars, a_triplet, self.unk_id, nid_v, self.vel_id, 1, nid_j, ay_loc[v][j]);
-                    self.add_a_scldom_vecdom(vars, a_triplet, self.unk_id, nid_v, self.vel_id, 2, nid_j, az_loc[v][j]);
+                    self.add_a_scldom_vecdom(vars, a_triplet, row_scl, row_nid, self.vel_id, 0, nid_j, ax_loc[v][j]);
+                    self.add_a_scldom_vecdom(vars, a_triplet, row_scl, row_nid, self.vel_id, 1, nid_j, ay_loc[v][j]);
+                    self.add_a_scldom_vecdom(vars, a_triplet, row_scl, row_nid, self.vel_id, 2, nid_j, az_loc[v][j]);
                 }
             }
 

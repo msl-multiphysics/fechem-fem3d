@@ -146,18 +146,23 @@ impl OperatorBase for OpSclDomSupgSteady {
                 if unk_scl.node_dir[nid_v] {
                     continue;
                 }
+                let (row_scl, row_nid) = if unk_scl.node_cont[nid_v] {
+                    (unk_scl.node_cont_scl[nid_v], unk_scl.node_cont_nid[nid_v])
+                } else {
+                    (self.unk_id, nid_v)
+                };
 
                 // add advection and diffusion matrices
                 for j in 0..num_node {
                     let nid_j = node_id[j];
-                    self.add_a_scldom(vars, a_triplet, self.unk_id, nid_v, self.unk_id, nid_j, adv_loc[v][j]);
+                    self.add_a_scldom(vars, a_triplet, row_scl, row_nid, self.unk_id, nid_j, adv_loc[v][j]);
                     for (did, &(_, drv_id)) in self.diff_drv_ids.iter().enumerate() {
-                        self.add_a_scldom(vars, a_triplet, self.unk_id, nid_v, drv_id, nid_j, diff_loc[did][v][j]);
+                        self.add_a_scldom(vars, a_triplet, row_scl, row_nid, drv_id, nid_j, diff_loc[did][v][j]);
                     }
                 }
 
                 // add source vector
-                self.add_b_scldom(vars, b_vec, self.unk_id, nid_v, b_loc[v]);
+                self.add_b_scldom(vars, b_vec, row_scl, row_nid, b_loc[v]);
             }
         }
     }

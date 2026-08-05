@@ -1,4 +1,4 @@
-use crate::base::cont_link::{SclNodeLink, build_scl_cont_links, mark_scl_slaves};
+use crate::base::cont_link::{SclNodeLink, build_scl_cont_links, clear_scl_slaves, mark_scl_slaves};
 use crate::base::error::FEChemError;
 use crate::base::scl_dom::ScalarDomainType;
 use crate::base::vars::Variables;
@@ -139,6 +139,7 @@ impl TransientBase for TransientHeat {
         }
 
         // build continuity links and mark constrained nodes
+        clear_scl_slaves(vars);
         self.cont_link = build_scl_cont_links(vars, &self.cont_itf, &self.itr_temp);
         mark_scl_slaves(vars, &self.cont_link);
     }

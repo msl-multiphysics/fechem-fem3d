@@ -197,16 +197,36 @@ pub fn build_vec_cont_links(
     links
 }
 
-/// Mark scalar slave nodes as Dirichlet so domain operators skip their PDE rows.
-pub fn mark_scl_slaves(vars: &mut Variables, links: &[SclNodeLink]) {
-    for link in links {
-        vars.scl_dom[link.slave_id].node_dir[link.slave_nid] = true;
+/// Clear continuity slave metadata on all scalar domain fields.
+pub fn clear_scl_slaves(vars: &mut Variables) {
+    for scldom in vars.scl_dom.iter_mut() {
+        scldom.clear_cont();
     }
 }
 
-/// Mark vector slave nodes as Dirichlet so domain operators skip their PDE rows.
+/// Clear continuity slave metadata on all vector domain fields.
+pub fn clear_vec_slaves(vars: &mut Variables) {
+    for vecdom in vars.vec_dom.iter_mut() {
+        vecdom.clear_cont();
+    }
+}
+
+/// Mark scalar slave nodes with master row redirection metadata.
+pub fn mark_scl_slaves(vars: &mut Variables, links: &[SclNodeLink]) {
+    for link in links {
+        let slave = &mut vars.scl_dom[link.slave_id];
+        slave.node_cont[link.slave_nid] = true;
+        slave.node_cont_scl[link.slave_nid] = link.master_id;
+        slave.node_cont_nid[link.slave_nid] = link.master_nid;
+    }
+}
+
+/// Mark vector slave nodes with master row redirection metadata.
 pub fn mark_vec_slaves(vars: &mut Variables, links: &[VecNodeLink]) {
     for link in links {
-        vars.vec_dom[link.slave_id].node_dir[link.slave_nid] = true;
+        let slave = &mut vars.vec_dom[link.slave_id];
+        slave.node_cont[link.slave_nid] = true;
+        slave.node_cont_vec[link.slave_nid] = link.master_id;
+        slave.node_cont_nid[link.slave_nid] = link.master_nid;
     }
 }

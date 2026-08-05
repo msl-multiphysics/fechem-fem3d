@@ -101,14 +101,24 @@ impl OperatorBase for OpSclItfTransfer {
 
                     // domain 1 rows
                     if !unk1.node_dir[nid1_v] {
-                        self.add_a_scldom(vars, a_triplet, self.unk1_id, nid1_v, self.unk1_id, nid1_j, a_loc[v][j]);
-                        self.add_a_scldom(vars, a_triplet, self.unk1_id, nid1_v, self.unk2_id, nid2_j, -a_loc[v][j]);
+                        let (row1_scl, row1_nid) = if unk1.node_cont[nid1_v] {
+                            (unk1.node_cont_scl[nid1_v], unk1.node_cont_nid[nid1_v])
+                        } else {
+                            (self.unk1_id, nid1_v)
+                        };
+                        self.add_a_scldom(vars, a_triplet, row1_scl, row1_nid, self.unk1_id, nid1_j, a_loc[v][j]);
+                        self.add_a_scldom(vars, a_triplet, row1_scl, row1_nid, self.unk2_id, nid2_j, -a_loc[v][j]);
                     }
 
                     // domain 2 rows
                     if !unk2.node_dir[nid2_v] {
-                        self.add_a_scldom(vars, a_triplet, self.unk2_id, nid2_v, self.unk1_id, nid1_j, -a_loc[v][j]);
-                        self.add_a_scldom(vars, a_triplet, self.unk2_id, nid2_v, self.unk2_id, nid2_j, a_loc[v][j]);
+                        let (row2_scl, row2_nid) = if unk2.node_cont[nid2_v] {
+                            (unk2.node_cont_scl[nid2_v], unk2.node_cont_nid[nid2_v])
+                        } else {
+                            (self.unk2_id, nid2_v)
+                        };
+                        self.add_a_scldom(vars, a_triplet, row2_scl, row2_nid, self.unk1_id, nid1_j, -a_loc[v][j]);
+                        self.add_a_scldom(vars, a_triplet, row2_scl, row2_nid, self.unk2_id, nid2_j, a_loc[v][j]);
                     }
                 }
             }

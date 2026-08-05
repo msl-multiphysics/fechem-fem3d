@@ -1,4 +1,4 @@
-use crate::base::cont_link::{SclNodeLink, VecNodeLink, build_scl_cont_links, build_vec_cont_links, mark_scl_slaves, mark_vec_slaves};
+use crate::base::cont_link::{SclNodeLink, VecNodeLink, build_scl_cont_links, build_vec_cont_links, clear_scl_slaves, clear_vec_slaves, mark_scl_slaves, mark_vec_slaves};
 use crate::base::error::FEChemError;
 use crate::base::scl_dom::ScalarDomainType;
 use crate::base::vec_dom::VectorDomainType;
@@ -141,6 +141,8 @@ impl SteadyBase for SteadyFlow {
         }
 
         // build continuity links and mark constrained nodes
+        clear_scl_slaves(vars);
+        clear_vec_slaves(vars);
         self.cont_link_vel = build_vec_cont_links(vars, &self.cont_itf, &self.itr_vel);
         self.cont_link_pres = build_scl_cont_links(vars, &self.cont_itf, &self.itr_pres);
         mark_vec_slaves(vars, &self.cont_link_vel);

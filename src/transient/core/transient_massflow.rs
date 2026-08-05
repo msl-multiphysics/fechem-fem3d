@@ -1,4 +1,4 @@
-use crate::base::cont_link::{SclNodeLink, VecNodeLink, build_scl_cont_links, build_vec_cont_links, mark_scl_slaves, mark_vec_slaves};
+use crate::base::cont_link::{SclNodeLink, VecNodeLink, build_scl_cont_links, build_vec_cont_links, clear_scl_slaves, clear_vec_slaves, mark_scl_slaves, mark_vec_slaves};
 use crate::base::error::FEChemError;
 use crate::base::scl_dom::ScalarDomainType;
 use crate::base::vec_dom::VectorDomainType;
@@ -275,6 +275,8 @@ impl TransientBase for TransientMassFlow {
                 }
             }
             // build continuity links and mark constrained nodes
+            clear_scl_slaves(vars);
+            clear_vec_slaves(vars);
             self.mcnt_link[comp_i] = build_scl_cont_links(vars, &self.mcnt_itf[comp_i], &self.itr_conc[comp_i]);
             mark_scl_slaves(vars, &self.mcnt_link[comp_i]);
         }

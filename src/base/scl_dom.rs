@@ -47,6 +47,9 @@ pub struct ScalarDomain {
     // values
     pub scl_type: ScalarDomainType,
     pub node_dir: Vec<bool>,        // [nid] -> true if dirichlet BC is applied
+    pub node_cont: Vec<bool>,       // [nid] -> true if continuity slave
+    pub node_cont_scl: Vec<usize>,  // [nid] -> master scl_dom id (self if not slave)
+    pub node_cont_nid: Vec<usize>,  // [nid] -> master local nid (self if not slave)
     pub node_value: Vec<f64>,       // [nid] -> values at nodes
     pub node_value_prev: Vec<f64>,  // [nid] -> values at previous time step
 
@@ -56,6 +59,20 @@ pub struct ScalarDomain {
 }
 
 impl ScalarDomain {
+    fn init_cont(&mut self, num_node: usize) {
+        self.node_cont = vec![false; num_node];
+        self.node_cont_scl = vec![self.scldom_id; num_node];
+        self.node_cont_nid = (0..num_node).collect();
+    }
+
+    pub fn clear_cont(&mut self) {
+        for nid in 0..self.node_cont.len() {
+            self.node_cont[nid] = false;
+            self.node_cont_scl[nid] = self.scldom_id;
+            self.node_cont_nid[nid] = nid;
+        }
+    }
+
     pub fn new_from_constant(scldom_id: usize, dom: &Domain, value_const: f64, file_path: String) -> Result<ScalarDomain, FEChemError> {
         // create struct
         let mut scldom = ScalarDomain::default();
@@ -65,6 +82,7 @@ impl ScalarDomain {
         // set values
         scldom.scl_type = ScalarDomainType::Constant { value: value_const };
         scldom.node_dir = vec![false; dom.num_node];
+        scldom.init_cont(dom.num_node);
         scldom.node_value = vec![value_const; dom.num_node];
         scldom.node_value_prev = vec![value_const; dom.num_node];
         
@@ -101,6 +119,7 @@ impl ScalarDomain {
             scldom_ids: scldom_ids,
         };
         scldom.node_dir = vec![false; dom.num_node];
+        scldom.init_cont(dom.num_node);
         scldom.node_value = vec![0.0; dom.num_node];
         scldom.node_value_prev = vec![0.0; dom.num_node];
 
@@ -138,6 +157,7 @@ impl ScalarDomain {
             vecdom_ids: vecdom_ids,
         };
         scldom.node_dir = vec![false; dom.num_node];
+        scldom.init_cont(dom.num_node);
         scldom.node_value = vec![0.0; dom.num_node];
         scldom.node_value_prev = vec![0.0; dom.num_node];
 
@@ -170,6 +190,7 @@ impl ScalarDomain {
         // set values
         scldom.scl_type = ScalarDomainType::Unknown { start: 0 };
         scldom.node_dir = vec![false; dom.num_node];
+        scldom.init_cont(dom.num_node);
         scldom.node_value = vec![value_init; dom.num_node];
         scldom.node_value_prev = vec![value_init; dom.num_node];
 

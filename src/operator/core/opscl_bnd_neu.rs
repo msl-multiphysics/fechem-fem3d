@@ -85,9 +85,14 @@ impl OperatorBase for OpSclBndNeumann {
                 if unk_scl.node_dir[nid_dom] {
                     continue;
                 }
+                let (row_scl, row_nid) = if unk_scl.node_cont[nid_dom] {
+                    (unk_scl.node_cont_scl[nid_dom], unk_scl.node_cont_nid[nid_dom])
+                } else {
+                    (self.unk_id, nid_dom)
+                };
                 
                 // add to global vector
-                self.add_b_scldom(vars, b_vec, self.unk_id, nid_dom, b_loc[v]);
+                self.add_b_scldom(vars, b_vec, row_scl, row_nid, b_loc[v]);
             }
 
         }

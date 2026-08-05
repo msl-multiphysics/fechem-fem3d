@@ -91,11 +91,16 @@ impl OperatorBase for OpSclDomDiffusion {
                 if unk_scl.node_dir[nid_v] {
                     continue;
                 }
+                let (row_scl, row_nid) = if unk_scl.node_cont[nid_v] {
+                    (unk_scl.node_cont_scl[nid_v], unk_scl.node_cont_nid[nid_v])
+                } else {
+                    (self.unk_id, nid_v)
+                };
                 
                 // add to global matrix
                 for j in 0..num_node {
                     let nid_j = node_id[j];
-                    self.add_a_scldom(vars, a_triplet, self.unk_id, nid_v, self.drv_id, nid_j, a_loc[v][j]);
+                    self.add_a_scldom(vars, a_triplet, row_scl, row_nid, self.drv_id, nid_j, a_loc[v][j]);
                 }
             }
 

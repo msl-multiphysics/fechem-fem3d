@@ -139,13 +139,18 @@ impl OpSclDomPspgTime {
                 if unk_scl.node_dir[nid_v] {
                     continue;
                 }
+                let (row_scl, row_nid) = if unk_scl.node_cont[nid_v] {
+                    (unk_scl.node_cont_scl[nid_v], unk_scl.node_cont_nid[nid_v])
+                } else {
+                    (self.unk_id, nid_v)
+                };
 
                 // add next time step
                 for j in 0..num_node {
                     let nid_j = node_id[j];
-                    self.add_a_scldom_vecdom(vars, a_triplet, self.unk_id, nid_v, self.vel_id, 0, nid_j, anx_loc[v][j]);
-                    self.add_a_scldom_vecdom(vars, a_triplet, self.unk_id, nid_v, self.vel_id, 1, nid_j, any_loc[v][j]);
-                    self.add_a_scldom_vecdom(vars, a_triplet, self.unk_id, nid_v, self.vel_id, 2, nid_j, anz_loc[v][j]);
+                    self.add_a_scldom_vecdom(vars, a_triplet, row_scl, row_nid, self.vel_id, 0, nid_j, anx_loc[v][j]);
+                    self.add_a_scldom_vecdom(vars, a_triplet, row_scl, row_nid, self.vel_id, 1, nid_j, any_loc[v][j]);
+                    self.add_a_scldom_vecdom(vars, a_triplet, row_scl, row_nid, self.vel_id, 2, nid_j, anz_loc[v][j]);
                 }
 
                 // add current time step
@@ -156,7 +161,7 @@ impl OpSclDomPspgTime {
                     ac_sum += acy_loc[v][j] * vel_vec.node_value_prev_y[nid_j];
                     ac_sum += acz_loc[v][j] * vel_vec.node_value_prev_z[nid_j];
                 }
-                self.add_b_scldom(vars, b_vec, self.unk_id, nid_v, ac_sum);
+                self.add_b_scldom(vars, b_vec, row_scl, row_nid, ac_sum);
             }
         }
     }

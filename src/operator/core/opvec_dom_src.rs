@@ -84,11 +84,16 @@ impl OperatorBase for OpVecDomSource {
                 if unk_vec.node_dir[nid_v] {
                     continue;
                 }
+                let (row_vec, row_nid) = if unk_vec.node_cont[nid_v] {
+                    (unk_vec.node_cont_vec[nid_v], unk_vec.node_cont_nid[nid_v])
+                } else {
+                    (self.unk_id, nid_v)
+                };
                 
                 // add to global matrix
-                self.add_b_vecdom(vars, b_vec, self.unk_id, 0, nid_v, bx_loc[v]);
-                self.add_b_vecdom(vars, b_vec, self.unk_id, 1, nid_v, by_loc[v]);
-                self.add_b_vecdom(vars, b_vec, self.unk_id, 2, nid_v, bz_loc[v]);
+                self.add_b_vecdom(vars, b_vec, row_vec, 0, row_nid, bx_loc[v]);
+                self.add_b_vecdom(vars, b_vec, row_vec, 1, row_nid, by_loc[v]);
+                self.add_b_vecdom(vars, b_vec, row_vec, 2, row_nid, bz_loc[v]);
             }
         }
     }

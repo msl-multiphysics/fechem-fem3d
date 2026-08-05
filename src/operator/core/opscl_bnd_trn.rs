@@ -96,15 +96,20 @@ impl OperatorBase for OpSclBndTransfer {
                 if unk_scl.node_dir[nid_dom_v] {
                     continue;
                 }
+                let (row_scl, row_nid) = if unk_scl.node_cont[nid_dom_v] {
+                    (unk_scl.node_cont_scl[nid_dom_v], unk_scl.node_cont_nid[nid_dom_v])
+                } else {
+                    (self.unk_id, nid_dom_v)
+                };
                 
                 // add to global vector
-                self.add_b_scldom(vars, b_vec, self.unk_id, nid_dom_v, b_loc[v]);
+                self.add_b_scldom(vars, b_vec, row_scl, row_nid, b_loc[v]);
 
                 // add to global matrix
                 for j in 0..num_node {
                     let nid_bnd_j = node_id[j];
                     let nid_dom_j = bnd.node_bnd_dom_id[nid_bnd_j];
-                    self.add_a_scldom(vars, a_triplet, self.unk_id, nid_dom_v, self.unk_id, nid_dom_j, a_loc[v][j]);
+                    self.add_a_scldom(vars, a_triplet, row_scl, row_nid, self.unk_id, nid_dom_j, a_loc[v][j]);
                 }
             }
 

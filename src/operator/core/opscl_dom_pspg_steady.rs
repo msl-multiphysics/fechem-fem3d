@@ -163,16 +163,21 @@ impl OperatorBase for OpSclDomPspgSteady {
                 if unk_scl.node_dir[nid_v] {
                     continue;
                 }
+                let (row_scl, row_nid) = if unk_scl.node_cont[nid_v] {
+                    (unk_scl.node_cont_scl[nid_v], unk_scl.node_cont_nid[nid_v])
+                } else {
+                    (self.unk_id, nid_v)
+                };
                 
                 // add to global matrix and vector
                 for j in 0..num_node {
                     let nid_j = node_id[j];
-                    self.add_a_scldom_vecdom(vars, a_triplet, self.unk_id, nid_v, self.vel_id, 0, nid_j, ax_loc[v][j]);
-                    self.add_a_scldom_vecdom(vars, a_triplet, self.unk_id, nid_v, self.vel_id, 1, nid_j, ay_loc[v][j]);
-                    self.add_a_scldom_vecdom(vars, a_triplet, self.unk_id, nid_v, self.vel_id, 2, nid_j, az_loc[v][j]);
-                    self.add_a_scldom(vars, a_triplet, self.unk_id, nid_v, self.pres_id, nid_j, ap_loc[v][j]);
+                    self.add_a_scldom_vecdom(vars, a_triplet, row_scl, row_nid, self.vel_id, 0, nid_j, ax_loc[v][j]);
+                    self.add_a_scldom_vecdom(vars, a_triplet, row_scl, row_nid, self.vel_id, 1, nid_j, ay_loc[v][j]);
+                    self.add_a_scldom_vecdom(vars, a_triplet, row_scl, row_nid, self.vel_id, 2, nid_j, az_loc[v][j]);
+                    self.add_a_scldom(vars, a_triplet, row_scl, row_nid, self.pres_id, nid_j, ap_loc[v][j]);
                 }
-                self.add_b_scldom(vars, b_vec, self.unk_id, nid_v, b_loc[v]);
+                self.add_b_scldom(vars, b_vec, row_scl, row_nid, b_loc[v]);
             }
         }
     }

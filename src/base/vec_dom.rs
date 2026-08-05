@@ -45,6 +45,9 @@ pub struct VectorDomain {
     // values
     pub vec_type: VectorDomainType,
     pub node_dir: Vec<bool>,          // [nid] -> true if dirichlet BC is applied
+    pub node_cont: Vec<bool>,         // [nid] -> true if continuity slave
+    pub node_cont_vec: Vec<usize>,    // [nid] -> master vec_dom id (self if not slave)
+    pub node_cont_nid: Vec<usize>,    // [nid] -> master local nid (self if not slave)
     pub node_value_x: Vec<f64>,       // [nid] -> x values at nodes
     pub node_value_y: Vec<f64>,       // [nid] -> y values at nodes
     pub node_value_z: Vec<f64>,       // [nid] -> z values at nodes
@@ -58,6 +61,20 @@ pub struct VectorDomain {
 }
 
 impl VectorDomain {
+    fn init_cont(&mut self, num_node: usize) {
+        self.node_cont = vec![false; num_node];
+        self.node_cont_vec = vec![self.vecdom_id; num_node];
+        self.node_cont_nid = (0..num_node).collect();
+    }
+
+    pub fn clear_cont(&mut self) {
+        for nid in 0..self.node_cont.len() {
+            self.node_cont[nid] = false;
+            self.node_cont_vec[nid] = self.vecdom_id;
+            self.node_cont_nid[nid] = nid;
+        }
+    }
+
     pub fn new_from_constant(vecdom_id: usize, dom: &Domain, value_const_x: f64, value_const_y: f64, value_const_z: f64, file_path: String) -> Result<VectorDomain, FEChemError> {
         // create struct
         let mut vecdom = VectorDomain::default();
@@ -67,6 +84,7 @@ impl VectorDomain {
         // set values
         vecdom.vec_type = VectorDomainType::Constant { value_x: value_const_x, value_y: value_const_y, value_z: value_const_z };
         vecdom.node_dir = vec![false; dom.num_node];
+        vecdom.init_cont(dom.num_node);
         vecdom.node_value_x = vec![value_const_x; dom.num_node];
         vecdom.node_value_y = vec![value_const_y; dom.num_node];
         vecdom.node_value_z = vec![value_const_z; dom.num_node];
@@ -107,6 +125,7 @@ impl VectorDomain {
             scldom_ids: scldom_ids,
         };
         vecdom.node_dir = vec![false; dom.num_node];
+        vecdom.init_cont(dom.num_node);
         vecdom.node_value_x = vec![0.0; dom.num_node];
         vecdom.node_value_y = vec![0.0; dom.num_node];
         vecdom.node_value_z = vec![0.0; dom.num_node];
@@ -148,6 +167,7 @@ impl VectorDomain {
             vecdom_ids: vecdom_ids,
         };
         vecdom.node_dir = vec![false; dom.num_node];
+        vecdom.init_cont(dom.num_node);
         vecdom.node_value_x = vec![0.0; dom.num_node];
         vecdom.node_value_y = vec![0.0; dom.num_node];
         vecdom.node_value_z = vec![0.0; dom.num_node];
@@ -184,6 +204,7 @@ impl VectorDomain {
         // set values
         vecdom.vec_type = VectorDomainType::Unknown { start: 0 };
         vecdom.node_dir = vec![false; dom.num_node];
+        vecdom.init_cont(dom.num_node);
         vecdom.node_value_x = vec![value_init_x; dom.num_node];
         vecdom.node_value_y = vec![value_init_y; dom.num_node];
         vecdom.node_value_z = vec![value_init_z; dom.num_node];

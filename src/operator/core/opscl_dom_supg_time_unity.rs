@@ -118,11 +118,16 @@ impl OpSclDomSupgTimeUnity {
                 if unk_scl.node_dir[nid_v] {
                     continue;
                 }
+                let (row_scl, row_nid) = if unk_scl.node_cont[nid_v] {
+                    (unk_scl.node_cont_scl[nid_v], unk_scl.node_cont_nid[nid_v])
+                } else {
+                    (self.unk_id, nid_v)
+                };
 
                 // add next time step
                 for j in 0..num_node {
                     let nid_j = node_id[j];
-                    self.add_a_scldom(vars, a_triplet, self.unk_id, nid_v, self.unk_id, nid_j, an_loc[v][j]);
+                    self.add_a_scldom(vars, a_triplet, row_scl, row_nid, self.unk_id, nid_j, an_loc[v][j]);
                 }
 
                 // add current time step
@@ -131,7 +136,7 @@ impl OpSclDomSupgTimeUnity {
                     let nid_j = node_id[j];
                     ac_sum += ac_loc[v][j] * unk_scl.node_value_prev[nid_j];
                 }
-                self.add_b_scldom(vars, b_vec, self.unk_id, nid_v, ac_sum);
+                self.add_b_scldom(vars, b_vec, row_scl, row_nid, ac_sum);
             }
         }
     }

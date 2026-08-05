@@ -182,26 +182,31 @@ impl OperatorBase for OpVecDomSupgSteady {
                 if unk_vec.node_dir[nid_v] {
                     continue;
                 }
+                let (row_vec, row_nid) = if unk_vec.node_cont[nid_v] {
+                    (unk_vec.node_cont_vec[nid_v], unk_vec.node_cont_nid[nid_v])
+                } else {
+                    (self.unk_id, nid_v)
+                };
                 
                 // add to global matrix and vector
                 for j in 0..num_node {
                     let nid_j = node_id[j];
-                    self.add_a_vecdom(vars, a_triplet, self.unk_id, 0, nid_v, self.unk_id, 0, nid_j, axx_loc[v][j]);
-                    self.add_a_vecdom(vars, a_triplet, self.unk_id, 0, nid_v, self.unk_id, 1, nid_j, axy_loc[v][j]);
-                    self.add_a_vecdom(vars, a_triplet, self.unk_id, 0, nid_v, self.unk_id, 2, nid_j, axz_loc[v][j]);
-                    self.add_a_vecdom(vars, a_triplet, self.unk_id, 1, nid_v, self.unk_id, 0, nid_j, ayx_loc[v][j]);
-                    self.add_a_vecdom(vars, a_triplet, self.unk_id, 1, nid_v, self.unk_id, 1, nid_j, ayy_loc[v][j]);
-                    self.add_a_vecdom(vars, a_triplet, self.unk_id, 1, nid_v, self.unk_id, 2, nid_j, ayz_loc[v][j]);
-                    self.add_a_vecdom(vars, a_triplet, self.unk_id, 2, nid_v, self.unk_id, 0, nid_j, azx_loc[v][j]);
-                    self.add_a_vecdom(vars, a_triplet, self.unk_id, 2, nid_v, self.unk_id, 1, nid_j, azy_loc[v][j]);
-                    self.add_a_vecdom(vars, a_triplet, self.unk_id, 2, nid_v, self.unk_id, 2, nid_j, azz_loc[v][j]);
-                    self.add_a_vecdom_scldom(vars, a_triplet, self.unk_id, 0, nid_v, self.pres_id, nid_j, axp_loc[v][j]);
-                    self.add_a_vecdom_scldom(vars, a_triplet, self.unk_id, 1, nid_v, self.pres_id, nid_j, ayp_loc[v][j]);
-                    self.add_a_vecdom_scldom(vars, a_triplet, self.unk_id, 2, nid_v, self.pres_id, nid_j, azp_loc[v][j]);
+                    self.add_a_vecdom(vars, a_triplet, row_vec, 0, row_nid, self.unk_id, 0, nid_j, axx_loc[v][j]);
+                    self.add_a_vecdom(vars, a_triplet, row_vec, 0, row_nid, self.unk_id, 1, nid_j, axy_loc[v][j]);
+                    self.add_a_vecdom(vars, a_triplet, row_vec, 0, row_nid, self.unk_id, 2, nid_j, axz_loc[v][j]);
+                    self.add_a_vecdom(vars, a_triplet, row_vec, 1, row_nid, self.unk_id, 0, nid_j, ayx_loc[v][j]);
+                    self.add_a_vecdom(vars, a_triplet, row_vec, 1, row_nid, self.unk_id, 1, nid_j, ayy_loc[v][j]);
+                    self.add_a_vecdom(vars, a_triplet, row_vec, 1, row_nid, self.unk_id, 2, nid_j, ayz_loc[v][j]);
+                    self.add_a_vecdom(vars, a_triplet, row_vec, 2, row_nid, self.unk_id, 0, nid_j, azx_loc[v][j]);
+                    self.add_a_vecdom(vars, a_triplet, row_vec, 2, row_nid, self.unk_id, 1, nid_j, azy_loc[v][j]);
+                    self.add_a_vecdom(vars, a_triplet, row_vec, 2, row_nid, self.unk_id, 2, nid_j, azz_loc[v][j]);
+                    self.add_a_vecdom_scldom(vars, a_triplet, row_vec, 0, row_nid, self.pres_id, nid_j, axp_loc[v][j]);
+                    self.add_a_vecdom_scldom(vars, a_triplet, row_vec, 1, row_nid, self.pres_id, nid_j, ayp_loc[v][j]);
+                    self.add_a_vecdom_scldom(vars, a_triplet, row_vec, 2, row_nid, self.pres_id, nid_j, azp_loc[v][j]);
                 }
-                self.add_b_vecdom(vars, b_vec, self.unk_id, 0, nid_v, bx_loc[v]);
-                self.add_b_vecdom(vars, b_vec, self.unk_id, 1, nid_v, by_loc[v]);
-                self.add_b_vecdom(vars, b_vec, self.unk_id, 2, nid_v, bz_loc[v]);
+                self.add_b_vecdom(vars, b_vec, row_vec, 0, row_nid, bx_loc[v]);
+                self.add_b_vecdom(vars, b_vec, row_vec, 1, row_nid, by_loc[v]);
+                self.add_b_vecdom(vars, b_vec, row_vec, 2, row_nid, bz_loc[v]);
             }
         }
     }
