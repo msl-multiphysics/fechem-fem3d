@@ -1,6 +1,6 @@
+use crate::base::cont_link::{SclNodeLink, build_scl_cont_links, mark_scl_slaves};
 use crate::base::error::FEChemError;
 use crate::base::scl_dom::ScalarDomainType;
-use crate::base::scl_itf::ScalarInterfaceType;
 use crate::base::vars::Variables;
 use crate::operator::prelude::*;
 use crate::steady::steady_base::SteadyBase;
@@ -35,7 +35,7 @@ pub struct SteadyMass {
 
     // interface data
     pub cont_itf: Vec<Vec<usize>>,             // itf with continuity BC
-    pub cont_lmd: Vec<HashMap<usize, usize>>,  // continuity
+    pub cont_link: Vec<Vec<SclNodeLink>>,      // continuity links per component
     pub mres_itf: Vec<Vec<usize>>,             // itf with mass resistance BC
     pub mres_mtrn: Vec<HashMap<usize, usize>>, // mass transfer coefficient
 
@@ -67,7 +67,7 @@ impl SteadyMass {
         phys.mtrn_mtrn = vec![HashMap::new(); num_comp];
         phys.mtrn_cext = vec![HashMap::new(); num_comp];
         phys.cont_itf = vec![Vec::new(); num_comp];
-        phys.cont_lmd = vec![HashMap::new(); num_comp];
+        phys.cont_link = vec![Vec::new(); num_comp];
         phys.mres_itf = vec![Vec::new(); num_comp];
         phys.mres_mtrn = vec![HashMap::new(); num_comp];
 
@@ -112,17 +112,6 @@ impl SteadyMass {
 
 impl SteadyBase for SteadyMass {
     fn initial_matrix(&mut self, vars: &mut Variables) -> Result<usize, FEChemError> {
-        // auto-create missing continuity Lagrange multipliers
-        for comp_i in 0..self.num_comp {
-            for i in 0..self.cont_itf[comp_i].len() {
-                let itf_id = self.cont_itf[comp_i][i];
-                if !self.cont_lmd[comp_i].contains_key(&itf_id) {
-                    let lmd_id = vars.add_sclitf_unk(itf_id, 0.0, "".to_string())?;
-                    self.cont_lmd[comp_i].insert(itf_id, lmd_id);
-                }
-            }
-        }
-
         // assign start indices for unknowns
         let mut xid = 0;
         for comp_i in 0..self.num_comp {
@@ -131,30 +120,17 @@ impl SteadyBase for SteadyMass {
                 vars.scl_dom[conc_id].scl_type = ScalarDomainType::Unknown { start: xid };
                 xid += num_node;
             }
-            for (&itf_id, &lmd_id) in &self.cont_lmd[comp_i] {
-                let num_node = vars.itf[itf_id].num_node;
-                vars.scl_itf[lmd_id].scl_type = ScalarInterfaceType::Unknown { start: xid };
-                xid += num_node;
-            }
         }
 
         // return matrix size
         Ok(xid)
     }
     
-    fn initial_dirichlet(&self, vars: &mut Variables) {
+    fn initial_dirichlet(&mut self, vars: &mut Variables) {
         // iterate over components and flag dirichlet boundaries
         // flag per domain so a Dirichlet BC on one domain does not mark the
         // shared interface node as Dirichlet in the neighboring domain
         for comp_i in 0..self.num_comp {
-            // global set for interface multipliers
-            let mut conc_dir_nid: HashSet<usize> = HashSet::new();
-            for &bnd_id in &self.conc_bnd[comp_i] {
-                for &mesh_nid in &vars.bnd[bnd_id].node_bnd_mesh_id {
-                    conc_dir_nid.insert(mesh_nid);
-                }
-            }
-
             for (&dom_id, &conc_id) in &self.itr_conc[comp_i] {
                 let mut dom_conc_dir: HashSet<usize> = HashSet::new();
                 for &bnd_id in &self.conc_bnd[comp_i] {
@@ -181,14 +157,10 @@ impl SteadyBase for SteadyMass {
                     mflx.node_dir[bnd_nid] = conc.node_dir[nid_dom];
                 }
             }
-            for (&itf_id, &lmd_id) in &self.cont_lmd[comp_i] {
-                let itf = &vars.itf[itf_id];
-                let lmd = &mut vars.scl_itf[lmd_id];
-                for itf_nid in 0..itf.num_node {
-                    let mesh_nid = itf.node_itf_mesh_id[itf_nid];
-                    lmd.node_dir[itf_nid] = conc_dir_nid.contains(&mesh_nid);
-                }
-            }
+
+            // build continuity links and mark constrained nodes
+            self.cont_link[comp_i] = build_scl_cont_links(vars, &self.cont_itf[comp_i], &self.itr_conc[comp_i]);
+            mark_scl_slaves(vars, &self.cont_link[comp_i]);
         }
 
     }
@@ -241,13 +213,8 @@ impl SteadyBase for SteadyMass {
             }
 
             // interface continuity operator
-            for &itf_id in &self.cont_itf[comp_i] {
-                let dom1_id = vars.itf[itf_id].dom1_id;
-                let dom2_id = vars.itf[itf_id].dom2_id;
-                let dom_conc1_id = self.itr_conc[comp_i][&dom1_id];
-                let dom_conc2_id = self.itr_conc[comp_i][&dom2_id];
-                let lmd_id = self.cont_lmd[comp_i][&itf_id];
-                let oper_cont = OpSclItfContinuity::new(itf_id, lmd_id, dom_conc1_id, dom_conc2_id);
+            if !self.cont_link[comp_i].is_empty() {
+                let oper_cont = OpSclItfContinuity::new(self.cont_link[comp_i].clone());
                 self.oper_cont_itf.push(oper_cont);
             }
 

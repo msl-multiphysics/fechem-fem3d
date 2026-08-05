@@ -1,6 +1,6 @@
 [package]
 name = "fechem_fem3d"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2024"
 
 [dependencies]
@@ -17,3 +17,19 @@ panic = "abort"
 
 [profile.dev.package.faer]
 opt-level = 3
+
+[[example]]
+name = "heat_multi"
+path = "examples/heat/heat_multi.rs"
+
+[[example]]
+name = "heatflow_lid"
+path = "examples/heatflow/heatflow_lid.rs"
+
+[[example]]
+name = "heatflow_heater"
+path = "examples/heatflow/heatflow_heater.rs"
+
+[[example]]
+name = "heatmassflow_lid"
+path = "examples/heatmassflow/heatmassflow_lid.rs"

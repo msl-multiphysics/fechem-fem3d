@@ -356,34 +356,6 @@ impl Variables {
         Ok(sclitf_id)
     }
 
-    pub fn add_sclitf_unk(&mut self, itf_id: usize, value_init: f64, file_path: String) -> Result<usize, FEChemError> {
-        if itf_id >= self.itf.len() {
-            return Err(FEChemError::InvalidItfId {
-                caller: "Variables::add_sclitf_unk".to_string(),
-                itf_id,
-                num_itf: self.itf.len(),
-            });
-        }
-        let sclitf_id = self.scl_itf.len();
-        let sclitf = ScalarInterface::new_from_unknown(sclitf_id, &self.itf[itf_id], value_init, file_path)?;
-        self.scl_itf.push(sclitf);
-        Ok(sclitf_id)
-    }
-
-    pub fn add_vecitf_unk(&mut self, itf_id: usize, value_init_x: f64, value_init_y: f64, value_init_z: f64, file_path: String) -> Result<usize, FEChemError> {
-        if itf_id >= self.itf.len() {
-            return Err(FEChemError::InvalidItfId {
-                caller: "Variables::add_vecitf_unk".to_string(),
-                itf_id,
-                num_itf: self.itf.len(),
-            });
-        }
-        let vecitf_id = self.vec_itf.len();
-        let vecitf = VectorInterface::new_from_unknown(vecitf_id, &self.itf[itf_id], value_init_x, value_init_y, value_init_z, file_path)?;
-        self.vec_itf.push(vecitf);
-        Ok(vecitf_id)
-    }
-
     pub fn add_vecdom_con(&mut self, dom_id: usize, value_const_x: f64, value_const_y: f64, value_const_z: f64, file_path: String) -> Result<usize, FEChemError> {
         if dom_id >= self.dom.len() {
             return Err(FEChemError::InvalidDomId {
@@ -601,17 +573,9 @@ impl Variables {
             let dom = &self.dom[scldom.dom_id];
             scldom.update_unknown(dom, x_vec);
         }
-        for sclitf in self.scl_itf.iter_mut() {
-            let itf = &self.itf[sclitf.itf_id];
-            sclitf.update_unknown(itf, x_vec);
-        }
         for vecdom in self.vec_dom.iter_mut() {
             let dom = &self.dom[vecdom.dom_id];
             vecdom.update_unknown(dom, x_vec);
-        }
-        for vecitf in self.vec_itf.iter_mut() {
-            let itf = &self.itf[vecitf.itf_id];
-            vecitf.update_unknown(itf, x_vec);
         }
     }
 
@@ -637,14 +601,8 @@ impl Variables {
         for scldom in self.scl_dom.iter_mut() {
             scldom.update_prev();
         }
-        for sclitf in self.scl_itf.iter_mut() {
-            sclitf.update_prev();
-        }
         for vecdom in self.vec_dom.iter_mut() {
             vecdom.update_prev();
-        }
-        for vecitf in self.vec_itf.iter_mut() {
-            vecitf.update_prev();
         }
     }
 

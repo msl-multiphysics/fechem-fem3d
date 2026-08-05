@@ -1,8 +1,7 @@
+use crate::base::cont_link::{SclNodeLink, VecNodeLink, build_scl_cont_links, build_vec_cont_links, mark_scl_slaves, mark_vec_slaves};
 use crate::base::error::FEChemError;
 use crate::base::scl_dom::ScalarDomainType;
-use crate::base::scl_itf::ScalarInterfaceType;
 use crate::base::vec_dom::VectorDomainType;
-use crate::base::vec_itf::VectorInterfaceType;
 use crate::base::vars::Variables;
 use crate::operator::prelude::*;
 use crate::transient::transient_base::TransientBase;
@@ -28,8 +27,8 @@ pub struct TransientFlow {
 
     // interface data
     pub cont_itf: Vec<usize>,                 // itf with continuity BC
-    pub cont_lmd_vel: HashMap<usize, usize>,  // velocity continuity
-    pub cont_lmd_pres: HashMap<usize, usize>, // pressure continuity
+    pub cont_link_vel: Vec<VecNodeLink>,      // velocity continuity links
+    pub cont_link_pres: Vec<SclNodeLink>,     // pressure continuity links
 
     // reference pressure
     pub pref_use: bool,
@@ -83,39 +82,16 @@ impl TransientFlow {
 
 impl TransientBase for TransientFlow {
     fn initial_matrix(&mut self, vars: &mut Variables) -> Result<usize, FEChemError> {
-        // auto-create missing continuity Lagrange multipliers
-        for i in 0..self.cont_itf.len() {
-            let itf_id = self.cont_itf[i];
-            if !self.cont_lmd_vel.contains_key(&itf_id) {
-                let lmd_vel_id = vars.add_vecitf_unk(itf_id, 0.0, 0.0, 0.0, "".to_string())?;
-                let lmd_pres_id = vars.add_sclitf_unk(itf_id, 0.0, "".to_string())?;
-                self.cont_lmd_vel.insert(itf_id, lmd_vel_id);
-                self.cont_lmd_pres.insert(itf_id, lmd_pres_id);
-            }
-        }
-
         // assign start indices for unknowns
         let mut xid = 0;
         for (&dom_id, &vel_id) in &self.itr_vel {
             let num_node = vars.dom[dom_id].num_node;
             vars.vec_dom[vel_id].vec_type = VectorDomainType::Unknown { start: xid };
-            xid += 3 * num_node;
+            xid += 3*num_node;
         }
         for (&dom_id, &pres_id) in &self.itr_pres {
             let num_node = vars.dom[dom_id].num_node;
             vars.scl_dom[pres_id].scl_type = ScalarDomainType::Unknown { start: xid };
-            xid += num_node;
-        }
-        for &itf_id in &self.cont_itf {
-            let lmd_vel_id = self.cont_lmd_vel[&itf_id];
-            let num_node = vars.itf[itf_id].num_node;
-            vars.vec_itf[lmd_vel_id].vec_type = VectorInterfaceType::Unknown { start: xid };
-            xid += 3 * num_node;
-        }
-        for &itf_id in &self.cont_itf {
-            let lmd_pres_id = self.cont_lmd_pres[&itf_id];
-            let num_node = vars.itf[itf_id].num_node;
-            vars.scl_itf[lmd_pres_id].scl_type = ScalarInterfaceType::Unknown { start: xid };
             xid += num_node;
         }
 
@@ -123,7 +99,7 @@ impl TransientBase for TransientFlow {
         Ok(xid)
     }
 
-    fn initial_dirichlet(&self, vars: &mut Variables) {
+    fn initial_dirichlet(&mut self, vars: &mut Variables) {
         // list of mesh node ids with dirichlet boundaries
         let mut vel_dir_nid: HashSet<usize> = HashSet::new();
         let mut pres_dir_nid: HashSet<usize> = HashSet::new();
@@ -162,24 +138,12 @@ impl TransientBase for TransientFlow {
                 pres.node_dir[dom_nid] = pres_dir_nid.contains(&mesh_nid);
             }
         }
-        for &itf_id in &self.cont_itf {
-            let lmd_vel_id = self.cont_lmd_vel[&itf_id];
-            let itf = &vars.itf[itf_id];
-            let lmd = &mut vars.vec_itf[lmd_vel_id];
-            for itf_nid in 0..itf.num_node {
-                let mesh_nid = itf.node_itf_mesh_id[itf_nid];
-                lmd.node_dir[itf_nid] = vel_dir_nid.contains(&mesh_nid);
-            }
-        }
-        for &itf_id in &self.cont_itf {
-            let lmd_pres_id = self.cont_lmd_pres[&itf_id];
-            let itf = &vars.itf[itf_id];
-            let lmd = &mut vars.scl_itf[lmd_pres_id];
-            for itf_nid in 0..itf.num_node {
-                let mesh_nid = itf.node_itf_mesh_id[itf_nid];
-                lmd.node_dir[itf_nid] = pres_dir_nid.contains(&mesh_nid);
-            }
-        }
+
+        // build continuity links and mark constrained nodes
+        self.cont_link_vel = build_vec_cont_links(vars, &self.cont_itf, &self.itr_vel);
+        self.cont_link_pres = build_scl_cont_links(vars, &self.cont_itf, &self.itr_pres);
+        mark_vec_slaves(vars, &self.cont_link_vel);
+        mark_scl_slaves(vars, &self.cont_link_pres);
     }
 
     fn initial_operator(&mut self, vars: &mut Variables) {
@@ -230,18 +194,12 @@ impl TransientBase for TransientFlow {
         }
 
         // interface continuity operators
-        for &itf_id in &self.cont_itf {
-            let dom1_id = vars.itf[itf_id].dom1_id;
-            let dom2_id = vars.itf[itf_id].dom2_id;
-            let dom_vel1_id = self.itr_vel[&dom1_id];
-            let dom_vel2_id = self.itr_vel[&dom2_id];
-            let dom_pres1_id = self.itr_pres[&dom1_id];
-            let dom_pres2_id = self.itr_pres[&dom2_id];
-            let lmd_vel_id = self.cont_lmd_vel[&itf_id];
-            let lmd_pres_id = self.cont_lmd_pres[&itf_id];
-            let oper_cont_vel = OpVecItfContinuity::new(itf_id, lmd_vel_id, dom_vel1_id, dom_vel2_id);
-            let oper_cont_pres = OpSclItfContinuity::new(itf_id, lmd_pres_id, dom_pres1_id, dom_pres2_id);
+        if !self.cont_link_vel.is_empty() {
+            let oper_cont_vel = OpVecItfContinuity::new(self.cont_link_vel.clone());
             self.oper_cont_vel_itf.push(oper_cont_vel);
+        }
+        if !self.cont_link_pres.is_empty() {
+            let oper_cont_pres = OpSclItfContinuity::new(self.cont_link_pres.clone());
             self.oper_cont_pres_itf.push(oper_cont_pres);
         }
     }

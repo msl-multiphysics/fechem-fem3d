@@ -1,8 +1,7 @@
+use crate::base::cont_link::{SclNodeLink, VecNodeLink, build_scl_cont_links, build_vec_cont_links, mark_scl_slaves, mark_vec_slaves};
 use crate::base::error::FEChemError;
 use crate::base::scl_dom::ScalarDomainType;
-use crate::base::scl_itf::ScalarInterfaceType;
 use crate::base::vec_dom::VectorDomainType;
-use crate::base::vec_itf::VectorInterfaceType;
 use crate::base::vars::Variables;
 use crate::operator::prelude::*;
 use crate::transient::transient_base::TransientBase;
@@ -33,13 +32,13 @@ pub struct TransientHeatFlow {
 
     // interface data
     pub hcnt_itf: Vec<usize>,             // itf with continuity BC
-    pub hcnt_lmd: HashMap<usize, usize>,  // continuity
+    pub hcnt_link: Vec<SclNodeLink>,      // continuity links
     pub hres_itf: Vec<usize>,             // itf with heat resistance BC
     pub hres_htrn: HashMap<usize, usize>, // heat transfer coefficient
 
     // operators
     pub oper_itr_heat: Vec<(OpSclDomTime, OpSclDomDiffusion, OpSclDomSource)>,
-    pub oper_itr_heat_adv: Vec<(OpSclDomAdvection, OpSclDomSupgSteady, OpSclDomSupgTime)>,
+    pub oper_itr_hadv: Vec<(OpSclDomAdvection, OpSclDomSupgSteady, OpSclDomSupgTime)>,
     pub oper_bnd_temp: Vec<OpSclBndDirichlet>,
     pub oper_bnd_hflx: Vec<OpSclBndNeumann>,
     pub oper_bnd_htrn: Vec<OpSclBndTransfer>,
@@ -65,8 +64,8 @@ pub struct TransientHeatFlow {
 
     // interface data
     pub fcnt_itf: Vec<usize>,                 // itf with continuity BC
-    pub fcnt_lmd_vel: HashMap<usize, usize>,  // velocity continuity
-    pub fcnt_lmd_pres: HashMap<usize, usize>, // pressure continuity
+    pub fcnt_link_vel: Vec<VecNodeLink>,      // velocity continuity links
+    pub fcnt_link_pres: Vec<SclNodeLink>,     // pressure continuity links
 
     // reference pressure
     pub pref_use: bool,
@@ -157,24 +156,6 @@ impl TransientHeatFlow {
 
 impl TransientBase for TransientHeatFlow {
     fn initial_matrix(&mut self, vars: &mut Variables) -> Result<usize, FEChemError> {
-        // auto-create missing continuity Lagrange multipliers
-        for i in 0..self.hcnt_itf.len() {
-            let itf_id = self.hcnt_itf[i];
-            if !self.hcnt_lmd.contains_key(&itf_id) {
-                let lmd_id = vars.add_sclitf_unk(itf_id, 0.0, "".to_string())?;
-                self.hcnt_lmd.insert(itf_id, lmd_id);
-            }
-        }
-        for i in 0..self.fcnt_itf.len() {
-            let itf_id = self.fcnt_itf[i];
-            if !self.fcnt_lmd_vel.contains_key(&itf_id) {
-                let lmd_vel_id = vars.add_vecitf_unk(itf_id, 0.0, 0.0, 0.0, "".to_string())?;
-                let lmd_pres_id = vars.add_sclitf_unk(itf_id, 0.0, "".to_string())?;
-                self.fcnt_lmd_vel.insert(itf_id, lmd_vel_id);
-                self.fcnt_lmd_pres.insert(itf_id, lmd_pres_id);
-            }
-        }
-
         // assign start indices for unknowns
         let mut xid = 0;
 
@@ -182,7 +163,7 @@ impl TransientBase for TransientHeatFlow {
         for (&dom_id, &vel_id) in &self.itr_vel {
             let num_node = vars.dom[dom_id].num_node;
             vars.vec_dom[vel_id].vec_type = VectorDomainType::Unknown { start: xid };
-            xid += 3 * num_node;
+            xid += 3*num_node;
         }
         for (&dom_id, &pres_id) in &self.itr_pres {
             let num_node = vars.dom[dom_id].num_node;
@@ -197,43 +178,16 @@ impl TransientBase for TransientHeatFlow {
             xid += num_node;
         }
 
-        // flow interface unknowns
-        for &itf_id in &self.fcnt_itf {
-            let lmd_vel_id = self.fcnt_lmd_vel[&itf_id];
-            let num_node = vars.itf[itf_id].num_node;
-            vars.vec_itf[lmd_vel_id].vec_type = VectorInterfaceType::Unknown { start: xid };
-            xid += 3 * num_node;
-        }
-        for &itf_id in &self.fcnt_itf {
-            let lmd_pres_id = self.fcnt_lmd_pres[&itf_id];
-            let num_node = vars.itf[itf_id].num_node;
-            vars.scl_itf[lmd_pres_id].scl_type = ScalarInterfaceType::Unknown { start: xid };
-            xid += num_node;
-        }
-
-        // heat interface unknowns
-        for (&itf_id, &lmd_id) in &self.hcnt_lmd {
-            let num_node = vars.itf[itf_id].num_node;
-            vars.scl_itf[lmd_id].scl_type = ScalarInterfaceType::Unknown { start: xid };
-            xid += num_node;
-        }
-
         // return matrix size
         Ok(xid)
     }
 
-    fn initial_dirichlet(&self, vars: &mut Variables) {
+    fn initial_dirichlet(&mut self, vars: &mut Variables) {
         // list of mesh node ids with dirichlet boundaries
-        let mut temp_dir_nid: HashSet<usize> = HashSet::new();
         let mut vel_dir_nid: HashSet<usize> = HashSet::new();
         let mut pres_dir_nid: HashSet<usize> = HashSet::new();
 
-        // iterate over temperature, velocity, and pressure boundaries
-        for &bnd_id in &self.temp_bnd {
-            for &mesh_nid in &vars.bnd[bnd_id].node_bnd_mesh_id {
-                temp_dir_nid.insert(mesh_nid);
-            }
-        }
+        // iterate over velocity and pressure boundaries
         for &bnd_id in &self.vel_bnd {
             for &mesh_nid in &vars.bnd[bnd_id].node_bnd_mesh_id {
                 vel_dir_nid.insert(mesh_nid);
@@ -279,14 +233,6 @@ impl TransientBase for TransientHeatFlow {
                 hflx.node_dir[bnd_nid] = temp.node_dir[nid_dom];
             }
         }
-        for (&itf_id, &lmd_id) in &self.hcnt_lmd {
-            let itf = &vars.itf[itf_id];
-            let lmd = &mut vars.scl_itf[lmd_id];
-            for itf_nid in 0..itf.num_node {
-                let mesh_nid = itf.node_itf_mesh_id[itf_nid];
-                lmd.node_dir[itf_nid] = temp_dir_nid.contains(&mesh_nid);
-            }
-        }
 
         // iterate over flow fields and flag dirichlet boundaries
         for (&dom_id, &vel_id) in &self.itr_vel {
@@ -305,24 +251,13 @@ impl TransientBase for TransientHeatFlow {
                 pres.node_dir[dom_nid] = pres_dir_nid.contains(&mesh_nid);
             }
         }
-        for &itf_id in &self.fcnt_itf {
-            let lmd_vel_id = self.fcnt_lmd_vel[&itf_id];
-            let itf = &vars.itf[itf_id];
-            let lmd = &mut vars.vec_itf[lmd_vel_id];
-            for itf_nid in 0..itf.num_node {
-                let mesh_nid = itf.node_itf_mesh_id[itf_nid];
-                lmd.node_dir[itf_nid] = vel_dir_nid.contains(&mesh_nid);
-            }
-        }
-        for &itf_id in &self.fcnt_itf {
-            let lmd_pres_id = self.fcnt_lmd_pres[&itf_id];
-            let itf = &vars.itf[itf_id];
-            let lmd = &mut vars.scl_itf[lmd_pres_id];
-            for itf_nid in 0..itf.num_node {
-                let mesh_nid = itf.node_itf_mesh_id[itf_nid];
-                lmd.node_dir[itf_nid] = pres_dir_nid.contains(&mesh_nid);
-            }
-        }
+        // build continuity links and mark constrained nodes
+        self.hcnt_link = build_scl_cont_links(vars, &self.hcnt_itf, &self.itr_temp);
+        mark_scl_slaves(vars, &self.hcnt_link);
+        self.fcnt_link_vel = build_vec_cont_links(vars, &self.fcnt_itf, &self.itr_vel);
+        self.fcnt_link_pres = build_scl_cont_links(vars, &self.fcnt_itf, &self.itr_pres);
+        mark_vec_slaves(vars, &self.fcnt_link_vel);
+        mark_scl_slaves(vars, &self.fcnt_link_pres);
     }
 
     fn initial_operator(&mut self, vars: &mut Variables) {
@@ -343,7 +278,7 @@ impl TransientBase for TransientHeatFlow {
                 let oper_adv = OpSclDomAdvection::new(dom_id, vlcp_id, vel_id, temp_id);
                 let oper_supg = OpSclDomSupgSteady::new(dom_id, vlcp_id, cond_id, vel_id, hsrc_id, temp_id, vec![(cond_id, temp_id)]);
                 let oper_supg_time = OpSclDomSupgTime::new(dom_id, vlcp_id, cond_id, vel_id, temp_id);
-                self.oper_itr_heat_adv.push((oper_adv, oper_supg, oper_supg_time));
+                self.oper_itr_hadv.push((oper_adv, oper_supg, oper_supg_time));
             }
         }
 
@@ -386,13 +321,8 @@ impl TransientBase for TransientHeatFlow {
         }
 
         // heat interface continuity operator
-        for &itf_id in &self.hcnt_itf {
-            let dom1_id = vars.itf[itf_id].dom1_id;
-            let dom2_id = vars.itf[itf_id].dom2_id;
-            let dom_temp1_id = self.itr_temp[&dom1_id];
-            let dom_temp2_id = self.itr_temp[&dom2_id];
-            let lmd_id = self.hcnt_lmd[&itf_id];
-            let oper_cont = OpSclItfContinuity::new(itf_id, lmd_id, dom_temp1_id, dom_temp2_id);
+        if !self.hcnt_link.is_empty() {
+            let oper_cont = OpSclItfContinuity::new(self.hcnt_link.clone());
             self.oper_hcnt_itf.push(oper_cont);
         }
 
@@ -454,18 +384,12 @@ impl TransientBase for TransientHeatFlow {
         }
 
         // flow interface continuity operators
-        for &itf_id in &self.fcnt_itf {
-            let dom1_id = vars.itf[itf_id].dom1_id;
-            let dom2_id = vars.itf[itf_id].dom2_id;
-            let dom_vel1_id = self.itr_vel[&dom1_id];
-            let dom_vel2_id = self.itr_vel[&dom2_id];
-            let dom_pres1_id = self.itr_pres[&dom1_id];
-            let dom_pres2_id = self.itr_pres[&dom2_id];
-            let lmd_vel_id = self.fcnt_lmd_vel[&itf_id];
-            let lmd_pres_id = self.fcnt_lmd_pres[&itf_id];
-            let oper_cont_vel = OpVecItfContinuity::new(itf_id, lmd_vel_id, dom_vel1_id, dom_vel2_id);
-            let oper_cont_pres = OpSclItfContinuity::new(itf_id, lmd_pres_id, dom_pres1_id, dom_pres2_id);
+        if !self.fcnt_link_vel.is_empty() {
+            let oper_cont_vel = OpVecItfContinuity::new(self.fcnt_link_vel.clone());
             self.oper_fcnt_vel_itf.push(oper_cont_vel);
+        }
+        if !self.fcnt_link_pres.is_empty() {
+            let oper_cont_pres = OpSclItfContinuity::new(self.fcnt_link_pres.clone());
             self.oper_fcnt_pres_itf.push(oper_cont_pres);
         }
     }
@@ -492,7 +416,7 @@ impl TransientBase for TransientHeatFlow {
             oper_cond.apply(vars, a_triplet, b_vec, t, 1.0);
             oper_src.apply(vars, a_triplet, b_vec, t, 1.0);
         }
-        for (oper_adv, oper_supg, oper_supg_time) in &self.oper_itr_heat_adv {
+        for (oper_adv, oper_supg, oper_supg_time) in &self.oper_itr_hadv {
             oper_adv.apply(vars, a_triplet, b_vec, t, 1.0);
             oper_supg.apply(vars, a_triplet, b_vec, t, 1.0);
             oper_supg_time.apply_time(vars, a_triplet, b_vec, t, dt, 1.0);

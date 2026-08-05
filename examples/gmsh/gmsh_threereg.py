@@ -28,9 +28,9 @@ box3 = mesh.add_box(0.25, 0.75, 0.75, 1.00, 1.00, 1.00)  # arguments: x_min, y_m
 mesh.finalize_geometry()  # call at the end of geometry definition
 
 # apply sizes
-mesh.set_size(box1, 0.05)  # arguments: volume, mesh size
-mesh.set_size(box2, 0.05)  # arguments: volume, mesh size
-mesh.set_size(box3, 0.05)  # arguments: volume, mesh size
+mesh.set_size(box1, 0.075)  # arguments: volume, mesh size
+mesh.set_size(box2, 0.075)  # arguments: volume, mesh size
+mesh.set_size(box3, 0.075)  # arguments: volume, mesh size
 mesh.finalize_size()  # call at the end of size definition
 
 # show mesh with domain, boundary, and interface indices

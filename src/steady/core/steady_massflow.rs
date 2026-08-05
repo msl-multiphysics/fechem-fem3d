@@ -1,8 +1,7 @@
+use crate::base::cont_link::{SclNodeLink, VecNodeLink, build_scl_cont_links, build_vec_cont_links, mark_scl_slaves, mark_vec_slaves};
 use crate::base::error::FEChemError;
 use crate::base::scl_dom::ScalarDomainType;
-use crate::base::scl_itf::ScalarInterfaceType;
 use crate::base::vec_dom::VectorDomainType;
-use crate::base::vec_itf::VectorInterfaceType;
 use crate::base::vars::Variables;
 use crate::operator::prelude::*;
 use crate::steady::steady_base::SteadyBase;
@@ -38,14 +37,14 @@ pub struct SteadyMassFlow {
 
     // interface data
     pub mcnt_itf: Vec<Vec<usize>>,             // itf with continuity BC
-    pub mcnt_lmd: Vec<HashMap<usize, usize>>,  // continuity
+    pub mcnt_link: Vec<Vec<SclNodeLink>>,      // continuity links per component
     pub mres_itf: Vec<Vec<usize>>,             // itf with mass resistance BC
     pub mres_mtrn: Vec<HashMap<usize, usize>>, // mass transfer coefficient
 
     // operators
     pub oper_itr_diff: Vec<OpSclDomDiffusion>,
     pub oper_itr_msrc: Vec<OpSclDomSource>,
-    pub oper_itr_mass_adv: Vec<(OpSclDomAdvectionUnity, OpSclDomSupgSteadyUnity)>,
+    pub oper_itr_madv: Vec<(OpSclDomAdvectionUnity, OpSclDomSupgSteadyUnity)>,
     pub oper_bnd_conc: Vec<OpSclBndDirichlet>,
     pub oper_bnd_mflx: Vec<OpSclBndNeumann>,
     pub oper_bnd_mtrn: Vec<OpSclBndTransfer>,
@@ -71,8 +70,8 @@ pub struct SteadyMassFlow {
 
     // interface data
     pub fcnt_itf: Vec<usize>,                 // itf with continuity BC
-    pub fcnt_lmd_vel: HashMap<usize, usize>,  // velocity continuity
-    pub fcnt_lmd_pres: HashMap<usize, usize>, // pressure continuity
+    pub fcnt_link_vel: Vec<VecNodeLink>,      // velocity continuity links
+    pub fcnt_link_pres: Vec<SclNodeLink>,     // pressure continuity links
 
     // reference pressure
     pub pref_use: bool,
@@ -107,7 +106,7 @@ impl SteadyMassFlow {
         phys.mtrn_cext = vec![HashMap::new(); num_comp];
         phys.mout_bnd = vec![Vec::new(); num_comp];
         phys.mcnt_itf = vec![Vec::new(); num_comp];
-        phys.mcnt_lmd = vec![HashMap::new(); num_comp];
+        phys.mcnt_link = vec![Vec::new(); num_comp];
         phys.mres_itf = vec![Vec::new(); num_comp];
         phys.mres_mtrn = vec![HashMap::new(); num_comp];
 
@@ -187,26 +186,6 @@ impl SteadyMassFlow {
 
 impl SteadyBase for SteadyMassFlow {
     fn initial_matrix(&mut self, vars: &mut Variables) -> Result<usize, FEChemError> {
-        // auto-create missing continuity Lagrange multipliers
-        for comp_i in 0..self.num_comp {
-            for i in 0..self.mcnt_itf[comp_i].len() {
-                let itf_id = self.mcnt_itf[comp_i][i];
-                if !self.mcnt_lmd[comp_i].contains_key(&itf_id) {
-                    let lmd_id = vars.add_sclitf_unk(itf_id, 0.0, "".to_string())?;
-                    self.mcnt_lmd[comp_i].insert(itf_id, lmd_id);
-                }
-            }
-        }
-        for i in 0..self.fcnt_itf.len() {
-            let itf_id = self.fcnt_itf[i];
-            if !self.fcnt_lmd_vel.contains_key(&itf_id) {
-                let lmd_vel_id = vars.add_vecitf_unk(itf_id, 0.0, 0.0, 0.0, "".to_string())?;
-                let lmd_pres_id = vars.add_sclitf_unk(itf_id, 0.0, "".to_string())?;
-                self.fcnt_lmd_vel.insert(itf_id, lmd_vel_id);
-                self.fcnt_lmd_pres.insert(itf_id, lmd_pres_id);
-            }
-        }
-
         // assign start indices for unknowns
         let mut xid = 0;
 
@@ -214,7 +193,7 @@ impl SteadyBase for SteadyMassFlow {
         for (&dom_id, &vel_id) in &self.itr_vel {
             let num_node = vars.dom[dom_id].num_node;
             vars.vec_dom[vel_id].vec_type = VectorDomainType::Unknown { start: xid };
-            xid += 3 * num_node;
+            xid += 3*num_node;
         }
         for (&dom_id, &pres_id) in &self.itr_pres {
             let num_node = vars.dom[dom_id].num_node;
@@ -231,34 +210,11 @@ impl SteadyBase for SteadyMassFlow {
             }
         }
 
-        // flow interface unknowns
-        for &itf_id in &self.fcnt_itf {
-            let lmd_vel_id = self.fcnt_lmd_vel[&itf_id];
-            let num_node = vars.itf[itf_id].num_node;
-            vars.vec_itf[lmd_vel_id].vec_type = VectorInterfaceType::Unknown { start: xid };
-            xid += 3 * num_node;
-        }
-        for &itf_id in &self.fcnt_itf {
-            let lmd_pres_id = self.fcnt_lmd_pres[&itf_id];
-            let num_node = vars.itf[itf_id].num_node;
-            vars.scl_itf[lmd_pres_id].scl_type = ScalarInterfaceType::Unknown { start: xid };
-            xid += num_node;
-        }
-
-        // mass interface unknowns
-        for comp_i in 0..self.num_comp {
-            for (&itf_id, &lmd_id) in &self.mcnt_lmd[comp_i] {
-                let num_node = vars.itf[itf_id].num_node;
-                vars.scl_itf[lmd_id].scl_type = ScalarInterfaceType::Unknown { start: xid };
-                xid += num_node;
-            }
-        }
-
         // return matrix size
         Ok(xid)
     }
 
-    fn initial_dirichlet(&self, vars: &mut Variables) {
+    fn initial_dirichlet(&mut self, vars: &mut Variables) {
         // list of mesh node ids with dirichlet boundaries
         let mut vel_dir_nid: HashSet<usize> = HashSet::new();
         let mut pres_dir_nid: HashSet<usize> = HashSet::new();
@@ -317,14 +273,9 @@ impl SteadyBase for SteadyMassFlow {
                     mflx.node_dir[bnd_nid] = conc.node_dir[nid_dom];
                 }
             }
-            for (&itf_id, &lmd_id) in &self.mcnt_lmd[comp_i] {
-                let itf = &vars.itf[itf_id];
-                let lmd = &mut vars.scl_itf[lmd_id];
-                for itf_nid in 0..itf.num_node {
-                    let mesh_nid = itf.node_itf_mesh_id[itf_nid];
-                    lmd.node_dir[itf_nid] = conc_dir_nid.contains(&mesh_nid);
-                }
-            }
+            // build continuity links and mark constrained nodes
+            self.mcnt_link[comp_i] = build_scl_cont_links(vars, &self.mcnt_itf[comp_i], &self.itr_conc[comp_i]);
+            mark_scl_slaves(vars, &self.mcnt_link[comp_i]);
         }
 
         // iterate over flow fields and flag dirichlet boundaries
@@ -344,24 +295,11 @@ impl SteadyBase for SteadyMassFlow {
                 pres.node_dir[dom_nid] = pres_dir_nid.contains(&mesh_nid);
             }
         }
-        for &itf_id in &self.fcnt_itf {
-            let lmd_vel_id = self.fcnt_lmd_vel[&itf_id];
-            let itf = &vars.itf[itf_id];
-            let lmd = &mut vars.vec_itf[lmd_vel_id];
-            for itf_nid in 0..itf.num_node {
-                let mesh_nid = itf.node_itf_mesh_id[itf_nid];
-                lmd.node_dir[itf_nid] = vel_dir_nid.contains(&mesh_nid);
-            }
-        }
-        for &itf_id in &self.fcnt_itf {
-            let lmd_pres_id = self.fcnt_lmd_pres[&itf_id];
-            let itf = &vars.itf[itf_id];
-            let lmd = &mut vars.scl_itf[lmd_pres_id];
-            for itf_nid in 0..itf.num_node {
-                let mesh_nid = itf.node_itf_mesh_id[itf_nid];
-                lmd.node_dir[itf_nid] = pres_dir_nid.contains(&mesh_nid);
-            }
-        }
+        // build continuity links and mark constrained nodes
+        self.fcnt_link_vel = build_vec_cont_links(vars, &self.fcnt_itf, &self.itr_vel);
+        self.fcnt_link_pres = build_scl_cont_links(vars, &self.fcnt_itf, &self.itr_pres);
+        mark_vec_slaves(vars, &self.fcnt_link_vel);
+        mark_scl_slaves(vars, &self.fcnt_link_pres);
     }
 
     fn initial_operator(&mut self, vars: &mut Variables) {
@@ -392,7 +330,7 @@ impl SteadyBase for SteadyMassFlow {
                     }
                     let oper_adv = OpSclDomAdvectionUnity::new(dom_id, vel_id, conc_id);
                     let oper_supg = OpSclDomSupgSteadyUnity::new(dom_id, tau_diff_id, vel_id, msrc_id, conc_id, diff_drv_ids);
-                    self.oper_itr_mass_adv.push((oper_adv, oper_supg));
+                    self.oper_itr_madv.push((oper_adv, oper_supg));
                 }
             }
 
@@ -433,14 +371,9 @@ impl SteadyBase for SteadyMassFlow {
                 self.oper_bnd_mout.push(oper_out);
             }
 
-            // interface continuity operator
-            for &itf_id in &self.mcnt_itf[comp_i] {
-                let dom1_id = vars.itf[itf_id].dom1_id;
-                let dom2_id = vars.itf[itf_id].dom2_id;
-                let dom_conc1_id = self.itr_conc[comp_i][&dom1_id];
-                let dom_conc2_id = self.itr_conc[comp_i][&dom2_id];
-                let lmd_id = self.mcnt_lmd[comp_i][&itf_id];
-                let oper_cont = OpSclItfContinuity::new(itf_id, lmd_id, dom_conc1_id, dom_conc2_id);
+            // mass interface continuity operator
+            if !self.mcnt_link[comp_i].is_empty() {
+                let oper_cont = OpSclItfContinuity::new(self.mcnt_link[comp_i].clone());
                 self.oper_mcnt_itf.push(oper_cont);
             }
 
@@ -499,18 +432,12 @@ impl SteadyBase for SteadyMassFlow {
         }
 
         // flow interface continuity operators
-        for &itf_id in &self.fcnt_itf {
-            let dom1_id = vars.itf[itf_id].dom1_id;
-            let dom2_id = vars.itf[itf_id].dom2_id;
-            let dom_vel1_id = self.itr_vel[&dom1_id];
-            let dom_vel2_id = self.itr_vel[&dom2_id];
-            let dom_pres1_id = self.itr_pres[&dom1_id];
-            let dom_pres2_id = self.itr_pres[&dom2_id];
-            let lmd_vel_id = self.fcnt_lmd_vel[&itf_id];
-            let lmd_pres_id = self.fcnt_lmd_pres[&itf_id];
-            let oper_cont_vel = OpVecItfContinuity::new(itf_id, lmd_vel_id, dom_vel1_id, dom_vel2_id);
-            let oper_cont_pres = OpSclItfContinuity::new(itf_id, lmd_pres_id, dom_pres1_id, dom_pres2_id);
+        if !self.fcnt_link_vel.is_empty() {
+            let oper_cont_vel = OpVecItfContinuity::new(self.fcnt_link_vel.clone());
             self.oper_fcnt_vel_itf.push(oper_cont_vel);
+        }
+        if !self.fcnt_link_pres.is_empty() {
+            let oper_cont_pres = OpSclItfContinuity::new(self.fcnt_link_pres.clone());
             self.oper_fcnt_pres_itf.push(oper_cont_pres);
         }
     }
@@ -534,7 +461,7 @@ impl SteadyBase for SteadyMassFlow {
         for oper_diff in &self.oper_itr_diff {
             oper_diff.apply(vars, a_triplet, b_vec, 0.0, 1.0);
         }
-        for (oper_adv, oper_supg) in &self.oper_itr_mass_adv {
+        for (oper_adv, oper_supg) in &self.oper_itr_madv {
             oper_adv.apply(vars, a_triplet, b_vec, 0.0, 1.0);
             oper_supg.apply(vars, a_triplet, b_vec, 0.0, 1.0);
         }

@@ -1,6 +1,6 @@
+use crate::base::cont_link::{SclNodeLink, build_scl_cont_links, mark_scl_slaves};
 use crate::base::error::FEChemError;
 use crate::base::scl_dom::ScalarDomainType;
-use crate::base::scl_itf::ScalarInterfaceType;
 use crate::base::vars::Variables;
 use crate::operator::prelude::*;
 use crate::steady::steady_base::SteadyBase;
@@ -29,7 +29,7 @@ pub struct SteadyHeatMass {
 
     // interface data
     pub hcnt_itf: Vec<usize>,             // itf with continuity BC
-    pub hcnt_lmd: HashMap<usize, usize>,  // continuity
+    pub hcnt_link: Vec<SclNodeLink>,      // continuity links
     pub hres_itf: Vec<usize>,             // itf with heat resistance BC
     pub hres_htrn: HashMap<usize, usize>, // heat transfer coefficient
 
@@ -63,7 +63,7 @@ pub struct SteadyHeatMass {
 
     // interface data
     pub mcnt_itf: Vec<Vec<usize>>,             // itf with continuity BC
-    pub mcnt_lmd: Vec<HashMap<usize, usize>>,  // continuity
+    pub mcnt_link: Vec<Vec<SclNodeLink>>,      // continuity links per component
     pub mres_itf: Vec<Vec<usize>>,             // itf with mass resistance BC
     pub mres_mtrn: Vec<HashMap<usize, usize>>, // mass transfer coefficient
 
@@ -95,7 +95,7 @@ impl SteadyHeatMass {
         phys.mtrn_mtrn = vec![HashMap::new(); num_comp];
         phys.mtrn_cext = vec![HashMap::new(); num_comp];
         phys.mcnt_itf = vec![Vec::new(); num_comp];
-        phys.mcnt_lmd = vec![HashMap::new(); num_comp];
+        phys.mcnt_link = vec![Vec::new(); num_comp];
         phys.mres_itf = vec![Vec::new(); num_comp];
         phys.mres_mtrn = vec![HashMap::new(); num_comp];
 
@@ -172,24 +172,6 @@ impl SteadyHeatMass {
 
 impl SteadyBase for SteadyHeatMass {
     fn initial_matrix(&mut self, vars: &mut Variables) -> Result<usize, FEChemError> {
-        // auto-create missing continuity Lagrange multipliers
-        for i in 0..self.hcnt_itf.len() {
-            let itf_id = self.hcnt_itf[i];
-            if !self.hcnt_lmd.contains_key(&itf_id) {
-                let lmd_id = vars.add_sclitf_unk(itf_id, 0.0, "".to_string())?;
-                self.hcnt_lmd.insert(itf_id, lmd_id);
-            }
-        }
-        for comp_i in 0..self.num_comp {
-            for i in 0..self.mcnt_itf[comp_i].len() {
-                let itf_id = self.mcnt_itf[comp_i][i];
-                if !self.mcnt_lmd[comp_i].contains_key(&itf_id) {
-                    let lmd_id = vars.add_sclitf_unk(itf_id, 0.0, "".to_string())?;
-                    self.mcnt_lmd[comp_i].insert(itf_id, lmd_id);
-                }
-            }
-        }
-
         // assign start indices for unknowns
         let mut xid = 0;
 
@@ -209,36 +191,14 @@ impl SteadyBase for SteadyHeatMass {
             }
         }
 
-        // heat interface unknowns
-        for (&itf_id, &lmd_id) in &self.hcnt_lmd {
-            let num_node = vars.itf[itf_id].num_node;
-            vars.scl_itf[lmd_id].scl_type = ScalarInterfaceType::Unknown { start: xid };
-            xid += num_node;
-        }
-
-        // mass interface unknowns
-        for comp_i in 0..self.num_comp {
-            for (&itf_id, &lmd_id) in &self.mcnt_lmd[comp_i] {
-                let num_node = vars.itf[itf_id].num_node;
-                vars.scl_itf[lmd_id].scl_type = ScalarInterfaceType::Unknown { start: xid };
-                xid += num_node;
-            }
-        }
-
         // return matrix size
         Ok(xid)
     }
 
-    fn initial_dirichlet(&self, vars: &mut Variables) {
+    fn initial_dirichlet(&mut self, vars: &mut Variables) {
         // list of mesh node ids with dirichlet boundaries
-        let mut temp_dir_nid: HashSet<usize> = HashSet::new();
 
         // iterate over temperature boundaries
-        for &bnd_id in &self.temp_bnd {
-            for &mesh_nid in &vars.bnd[bnd_id].node_bnd_mesh_id {
-                temp_dir_nid.insert(mesh_nid);
-            }
-        }
 
         // iterate over heat scalars and flag dirichlet boundaries
         // flag per domain so a Dirichlet BC on one domain does not mark the
@@ -267,14 +227,6 @@ impl SteadyBase for SteadyHeatMass {
             for bnd_nid in 0..bnd.num_node {
                 let nid_dom = bnd.node_bnd_dom_id[bnd_nid];
                 hflx.node_dir[bnd_nid] = temp.node_dir[nid_dom];
-            }
-        }
-        for (&itf_id, &lmd_id) in &self.hcnt_lmd {
-            let itf = &vars.itf[itf_id];
-            let lmd = &mut vars.scl_itf[lmd_id];
-            for itf_nid in 0..itf.num_node {
-                let mesh_nid = itf.node_itf_mesh_id[itf_nid];
-                lmd.node_dir[itf_nid] = temp_dir_nid.contains(&mesh_nid);
             }
         }
 
@@ -313,15 +265,13 @@ impl SteadyBase for SteadyHeatMass {
                     mflx.node_dir[bnd_nid] = conc.node_dir[nid_dom];
                 }
             }
-            for (&itf_id, &lmd_id) in &self.mcnt_lmd[comp_i] {
-                let itf = &vars.itf[itf_id];
-                let lmd = &mut vars.scl_itf[lmd_id];
-                for itf_nid in 0..itf.num_node {
-                    let mesh_nid = itf.node_itf_mesh_id[itf_nid];
-                    lmd.node_dir[itf_nid] = conc_dir_nid.contains(&mesh_nid);
-                }
-            }
+            // build continuity links and mark constrained nodes
+            self.mcnt_link[comp_i] = build_scl_cont_links(vars, &self.mcnt_itf[comp_i], &self.itr_conc[comp_i]);
+            mark_scl_slaves(vars, &self.mcnt_link[comp_i]);
         }
+        // build continuity links and mark constrained nodes
+        self.hcnt_link = build_scl_cont_links(vars, &self.hcnt_itf, &self.itr_temp);
+        mark_scl_slaves(vars, &self.hcnt_link);
     }
 
     fn initial_operator(&mut self, vars: &mut Variables) {
@@ -364,13 +314,8 @@ impl SteadyBase for SteadyHeatMass {
         }
 
         // heat interface continuity operator
-        for &itf_id in &self.hcnt_itf {
-            let dom1_id = vars.itf[itf_id].dom1_id;
-            let dom2_id = vars.itf[itf_id].dom2_id;
-            let dom_temp1_id = self.itr_temp[&dom1_id];
-            let dom_temp2_id = self.itr_temp[&dom2_id];
-            let lmd_id = self.hcnt_lmd[&itf_id];
-            let oper_cont = OpSclItfContinuity::new(itf_id, lmd_id, dom_temp1_id, dom_temp2_id);
+        if !self.hcnt_link.is_empty() {
+            let oper_cont = OpSclItfContinuity::new(self.hcnt_link.clone());
             self.oper_hcnt_itf.push(oper_cont);
         }
 
@@ -425,13 +370,9 @@ impl SteadyBase for SteadyHeatMass {
                 self.oper_bnd_mtrn.push(oper_mtrn);
             }
 
-            for &itf_id in &self.mcnt_itf[comp_i] {
-                let dom1_id = vars.itf[itf_id].dom1_id;
-                let dom2_id = vars.itf[itf_id].dom2_id;
-                let dom_conc1_id = self.itr_conc[comp_i][&dom1_id];
-                let dom_conc2_id = self.itr_conc[comp_i][&dom2_id];
-                let lmd_id = self.mcnt_lmd[comp_i][&itf_id];
-                let oper_cont = OpSclItfContinuity::new(itf_id, lmd_id, dom_conc1_id, dom_conc2_id);
+            // mass interface continuity operator
+            if !self.mcnt_link[comp_i].is_empty() {
+                let oper_cont = OpSclItfContinuity::new(self.mcnt_link[comp_i].clone());
                 self.oper_mcnt_itf.push(oper_cont);
             }
 

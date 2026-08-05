@@ -88,7 +88,7 @@ are variants whose weighting coefficient is fixed at one.
 - opscl_dom_supg_time_unity    : adds the transient SUPG time-residual term with unit weight
 - opscl_dom_time               : adds a weighted backward-Euler scalar time derivative
 - opscl_dom_time_unity         : adds a backward-Euler scalar time derivative with unit weight
-- opscl_itf_cont               : enforces scalar value and flux continuity with a Lagrange multiplier
+- opscl_itf_cont               : enforces scalar continuity with strong slave-master equality
 - opscl_itf_trn                : applies scalar transfer between two domains
 - opvec_bnd_dir                : enforces a vector Dirichlet boundary condition
 - opvec_bnd_pres               : applies a prescribed pressure boundary term to momentum transport
@@ -99,7 +99,7 @@ are variants whose weighting coefficient is fixed at one.
 - opvec_dom_supg_steady        : adds steady SUPG stabilization to the momentum equation
 - opvec_dom_supg_time          : adds the transient SUPG time-residual term to momentum transport
 - opvec_dom_time               : adds a backward-Euler vector time derivative
-- opvec_itf_cont               : enforces vector value and flux continuity with a Lagrange multiplier
+- opvec_itf_cont               : enforces vector continuity with strong slave-master equality
 - prelude                      : re-exports operator types for convenient internal imports
 
 Shape

@@ -1,6 +1,6 @@
+use crate::base::cont_link::{SclNodeLink, build_scl_cont_links, mark_scl_slaves};
 use crate::base::error::FEChemError;
 use crate::base::scl_dom::ScalarDomainType;
-use crate::base::scl_itf::ScalarInterfaceType;
 use crate::base::vars::Variables;
 use crate::operator::prelude::*;
 use crate::transient::transient_base::TransientBase;
@@ -30,7 +30,7 @@ pub struct TransientHeat {
 
     // interface data
     pub cont_itf: Vec<usize>,             // itf with continuity BC
-    pub cont_lmd: HashMap<usize, usize>,  // continuity
+    pub cont_link: Vec<SclNodeLink>,      // continuity links
     pub hres_itf: Vec<usize>,             // itf with heat resistance BC
     pub hres_htrn: HashMap<usize, usize>, // heat transfer coefficient
 
@@ -95,15 +95,6 @@ impl TransientHeat {
 
 impl TransientBase for TransientHeat {
     fn initial_matrix(&mut self, vars: &mut Variables) -> Result<usize, FEChemError> {
-        // auto-create missing continuity Lagrange multipliers
-        for i in 0..self.cont_itf.len() {
-            let itf_id = self.cont_itf[i];
-            if !self.cont_lmd.contains_key(&itf_id) {
-                let lmd_id = vars.add_sclitf_unk(itf_id, 0.0, "".to_string())?;
-                self.cont_lmd.insert(itf_id, lmd_id);
-            }
-        }
-
         // assign start indices for unknowns
         let mut xid = 0;
         for (&dom_id, &temp_id) in &self.itr_temp {
@@ -111,27 +102,12 @@ impl TransientBase for TransientHeat {
             vars.scl_dom[temp_id].scl_type = ScalarDomainType::Unknown { start: xid };
             xid += num_node;
         }
-        for (&itf_id, &lmd_id) in &self.cont_lmd {
-            let num_node = vars.itf[itf_id].num_node;
-            vars.scl_itf[lmd_id].scl_type = ScalarInterfaceType::Unknown { start: xid };
-            xid += num_node;
-        }
 
         // return matrix size
         Ok(xid)
     }
 
-    fn initial_dirichlet(&self, vars: &mut Variables) {
-        // list of mesh node ids with dirichlet boundaries
-        let mut dir_nid: HashSet<usize> = HashSet::new();
-
-        // iterate over temperature boundaries
-        for &bnd_id in &self.temp_bnd {
-            for &mesh_nid in &vars.bnd[bnd_id].node_bnd_mesh_id {
-                dir_nid.insert(mesh_nid);
-            }
-        }
-
+    fn initial_dirichlet(&mut self, vars: &mut Variables) {
         // iterate over scalars and flag dirichlet boundaries
         // flag per domain so a Dirichlet BC on one domain does not mark the
         // shared interface node as Dirichlet in the neighboring domain
@@ -161,14 +137,10 @@ impl TransientBase for TransientHeat {
                 hflx.node_dir[bnd_nid] = temp.node_dir[nid_dom];
             }
         }
-        for (&itf_id, &lmd_id) in &self.cont_lmd {
-            let itf = &vars.itf[itf_id];
-            let lmd = &mut vars.scl_itf[lmd_id];
-            for itf_nid in 0..itf.num_node {
-                let mesh_nid = itf.node_itf_mesh_id[itf_nid];
-                lmd.node_dir[itf_nid] = dir_nid.contains(&mesh_nid);
-            }
-        }
+
+        // build continuity links and mark constrained nodes
+        self.cont_link = build_scl_cont_links(vars, &self.cont_itf, &self.itr_temp);
+        mark_scl_slaves(vars, &self.cont_link);
     }
 
     fn initial_operator(&mut self, vars: &mut Variables) {
@@ -232,13 +204,8 @@ impl TransientBase for TransientHeat {
         }
 
         // interface continuity operator
-        for &itf_id in &self.cont_itf {
-            let dom1_id = vars.itf[itf_id].dom1_id;
-            let dom2_id = vars.itf[itf_id].dom2_id;
-            let dom_temp1_id = self.itr_temp[&dom1_id];
-            let dom_temp2_id = self.itr_temp[&dom2_id];
-            let lmd_id = self.cont_lmd[&itf_id];
-            let oper_cont = OpSclItfContinuity::new(itf_id, lmd_id, dom_temp1_id, dom_temp2_id);
+        if !self.cont_link.is_empty() {
+            let oper_cont = OpSclItfContinuity::new(self.cont_link.clone());
             self.oper_cont_itf.push(oper_cont);
         }
 

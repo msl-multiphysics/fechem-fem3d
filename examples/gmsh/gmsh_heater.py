@@ -75,9 +75,9 @@ reg3 = mesh.add_extruded_polygon(  # top
 mesh.finalize_geometry()  # call at the end of geometry definition
 
 # apply sizes
-mesh.set_size(reg1, 0.05)  # arguments: volume, mesh size
-mesh.set_size(reg2, 0.10)  # arguments: volume, mesh size
-mesh.set_size(reg3, 0.10)
+mesh.set_size(reg1, 0.075)  # arguments: volume, mesh size
+mesh.set_size(reg2, 0.15)  # arguments: volume, mesh size
+mesh.set_size(reg3, 0.15)
 mesh.finalize_size()  # call at the end of size definition
 
 # show mesh with domain, boundary, and interface indices

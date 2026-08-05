@@ -1,3 +1,4 @@
+pub mod cont_link;
 pub mod error;
 pub mod geom_bnd;
 pub mod geom_dom;

@@ -37,7 +37,7 @@ reg1 = mesh.add_extruded_polygon(  # arguments: (x, z) coords, axis, c_min, c_ma
 mesh.finalize_geometry()  # call at the end of geometry definition
 
 # apply sizes
-mesh.set_size(reg1, 0.02)  # arguments: volume, mesh size
+mesh.set_size(reg1, 0.03)  # arguments: volume, mesh size
 mesh.finalize_size()  # call at the end of size definition
 
 # show mesh with domain, boundary, and interface indices

@@ -23,7 +23,7 @@ box = mesh.add_box(0, 0, 0, 1, 0.2, 1)  # arguments: x_min, y_min, z_min, x_max,
 mesh.finalize_geometry()  # call at the end of geometry definition
 
 # apply sizes
-mesh.set_size(box, 0.06, 0.03, 0.25)  # arguments: volume, mesh size, wall mesh size, transition distance from wall
+mesh.set_size(box, 0.09, 0.045, 0.25)  # arguments: volume, mesh size, wall mesh size, transition distance from wall
 mesh.finalize_size()  # call at the end of size definition
 
 # show mesh with domain, boundary, and interface indices

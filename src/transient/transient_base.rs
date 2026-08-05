@@ -1,9 +1,7 @@
 use crate::base::error::FEChemError;
 use crate::base::scl_dom::ScalarDomainType;
-use crate::base::scl_itf::ScalarInterfaceType;
 use crate::base::vars::Variables;
 use crate::base::vec_dom::VectorDomainType;
-use crate::base::vec_itf::VectorInterfaceType;
 use crate::solver::solver_base::SolverBase;
 use faer::Col;
 use faer::sparse::{Pair, SparseColMat, SymbolicSparseColMat, Triplet};
@@ -13,7 +11,7 @@ use std::time::{Duration, Instant};
 pub trait TransientBase {
     // to be implemented in specific solver
     fn initial_matrix(&mut self, vars: &mut Variables) -> Result<usize, FEChemError>; // computes matrix size
-    fn initial_dirichlet(&self, vars: &mut Variables); // flags dirichlet boundaries
+    fn initial_dirichlet(&mut self, vars: &mut Variables); // flags dirichlet boundaries and continuity links
     fn initial_operator(&mut self, vars: &mut Variables); // initializes operators
     fn assemble_matrix(&self, vars: &Variables, a_triplet: &mut Vec<Triplet<usize, usize, f64>>, b_vec: &mut Col<f64>, t: f64, dt: f64);
 
@@ -67,14 +65,6 @@ pub trait TransientBase {
                 }
             }
         }
-        for sclitf in &vars.scl_itf {
-            if let ScalarInterfaceType::Unknown { start } = sclitf.scl_type {
-                let itf = &vars.itf[sclitf.itf_id];
-                for nid in 0..itf.num_node {
-                    x_iter_vec[start + nid] = sclitf.node_value[nid];
-                }
-            }
-        }
         for vecdom in &vars.vec_dom {
             if let VectorDomainType::Unknown { start } = vecdom.vec_type {
                 let dom = &vars.dom[vecdom.dom_id];
@@ -83,17 +73,6 @@ pub trait TransientBase {
                     x_iter_vec[start + nid] = vecdom.node_value_x[nid];
                     x_iter_vec[start + nid + num_node] = vecdom.node_value_y[nid];
                     x_iter_vec[start + nid + 2 * num_node] = vecdom.node_value_z[nid];
-                }
-            }
-        }
-        for vecitf in &vars.vec_itf {
-            if let VectorInterfaceType::Unknown { start } = vecitf.vec_type {
-                let itf = &vars.itf[vecitf.itf_id];
-                let num_node = itf.num_node;
-                for nid in 0..num_node {
-                    x_iter_vec[start + nid] = vecitf.node_value_x[nid];
-                    x_iter_vec[start + nid + num_node] = vecitf.node_value_y[nid];
-                    x_iter_vec[start + nid + 2 * num_node] = vecitf.node_value_z[nid];
                 }
             }
         }

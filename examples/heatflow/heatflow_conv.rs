@@ -59,7 +59,7 @@ fn main() -> Result<(), FEChemError> {
     // mesh and variables
     // new_from_bounds - create hexahedral mesh from bounding box
     // arguments: x_min, y_min, z_min, x_max, y_max, z_max, num_elem_x, num_elem_y, num_elem_z
-    let mut vars = Variables::new_from_bounds(0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 20, 20, 20)?;
+    let mut vars = Variables::new_from_bounds(0.0, 0.0, 0.0, 1.0, 0.5, 1.0, 20, 10, 20)?;
 
     // geometry
     // if using new_from_bounds, the domain is region 0
