@@ -114,7 +114,10 @@ fn main() -> Result<(), FEChemError> {
     // constant domain scalars
     let vlcp = vars.add_scldom_con(dom, 1000.0 * 0.1, "".to_string())?;
     let cond = vars.add_scldom_con(dom, 0.1, "".to_string())?;
-    let hsrc = vars.add_scldom_con(dom, -100.0, "".to_string())?;
+    // heat production is multiplied by the temperature; heat source adds the source directly
+    // use heat source by default; use heat production (or both) if heat source does not converge
+    let hprd = vars.add_scldom_con(dom, 0.0, "".to_string())?;  // heat production (s * T; positive if source; negative if sink)
+    let hsrc = vars.add_scldom_con(dom, -100.0, "".to_string())?;  // heat source (Q; positive if source; negative if sink)
 
     // constant boundary scalars
     let temp_l = vars.add_sclbnd_con(bnd_l, 300.0, "".to_string())?;
@@ -127,7 +130,7 @@ fn main() -> Result<(), FEChemError> {
     // transient heat transfer with frozen velocity advection
     // set_flow_dom - register prescribed velocity for advection (not solved)
     let mut heat = TransientHeat::new();
-    heat.add_heat_dom(dom, temp, vlcp, cond, hsrc);
+    heat.add_heat_dom(dom, temp, vlcp, cond, hprd, hsrc);
     heat.set_flow_dom(dom, vel);
     heat.add_temp_bnd(bnd_l, temp_l);
     heat.add_temp_bnd(bnd_r, temp_r);

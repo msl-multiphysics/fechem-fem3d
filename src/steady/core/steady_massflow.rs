@@ -19,10 +19,12 @@ pub struct SteadyMassFlow {
     // internal data
     // concentration (c_i): itr_conc[comp_i][dom_id] -> conc_id
     // diffusion coefficient (D_ij): itr_diff[comp_i][dom_id][comp_j] -> diff_id
+    // production coefficient (s_i): itr_mprd[comp_i][dom_id] -> mprd_id
     // reaction rate (R_i): itr_msrc[comp_i][dom_id] -> msrc_id
     pub itr_mdom: Vec<usize>,             // dom id
     pub itr_conc: Vec<HashMap<usize, usize>>, // concentration (unknown)
     pub itr_diff: Vec<HashMap<usize, HashMap<usize, usize>>>,  // diffusion coefficient
+    pub itr_mprd: Vec<HashMap<usize, usize>>, // mass production coefficient
     pub itr_msrc: Vec<HashMap<usize, usize>>, // mass source
 
     // boundary data
@@ -43,6 +45,7 @@ pub struct SteadyMassFlow {
 
     // operators
     pub oper_itr_diff: Vec<OpSclDomDiffusion>,
+    pub oper_itr_mprd: Vec<OpSclDomProduction>,
     pub oper_itr_msrc: Vec<OpSclDomSource>,
     pub oper_itr_madv: Vec<(OpSclDomAdvectionUnity, OpSclDomSupgSteadyUnity)>,
     pub oper_bnd_conc: Vec<OpSclBndDirichlet>,
@@ -96,6 +99,7 @@ impl SteadyMassFlow {
         phys.num_comp = num_comp;
         phys.itr_conc = vec![HashMap::new(); num_comp];
         phys.itr_diff = vec![HashMap::new(); num_comp];
+        phys.itr_mprd = vec![HashMap::new(); num_comp];
         phys.itr_msrc = vec![HashMap::new(); num_comp];
         phys.conc_bnd = vec![Vec::new(); num_comp];
         phys.conc_conc = vec![HashMap::new(); num_comp];
@@ -114,12 +118,13 @@ impl SteadyMassFlow {
         phys
     }
 
-    pub fn add_mass_dom(&mut self, comp_i: usize, dom_id: usize, conc_id: usize, diff_ids: HashMap<usize, usize>, msrc_id: usize) {
+    pub fn add_mass_dom(&mut self, comp_i: usize, dom_id: usize, conc_id: usize, diff_ids: HashMap<usize, usize>, mprd_id: usize, msrc_id: usize) {
         if !self.itr_mdom.contains(&dom_id) {
             self.itr_mdom.push(dom_id);
         }
         self.itr_conc[comp_i].insert(dom_id, conc_id);
         self.itr_diff[comp_i].insert(dom_id, diff_ids);
+        self.itr_mprd[comp_i].insert(dom_id, mprd_id);
         self.itr_msrc[comp_i].insert(dom_id, msrc_id);
     }
 
@@ -308,10 +313,13 @@ impl SteadyBase for SteadyMassFlow {
         // mass internal operators
         for comp_i in 0..self.num_comp {
             for &dom_id in &self.itr_mdom {
-                // source operator -> comp_i
+                // production and source operators -> comp_i
                 let conc_id = self.itr_conc[comp_i][&dom_id];
+                let mprd_id = self.itr_mprd[comp_i][&dom_id];
                 let msrc_id = self.itr_msrc[comp_i][&dom_id];
+                let oper_prd = OpSclDomProduction::new(dom_id, mprd_id, conc_id);
                 let oper_src = OpSclDomSource::new(dom_id, msrc_id, conc_id);
+                self.oper_itr_mprd.push(oper_prd);
                 self.oper_itr_msrc.push(oper_src);
 
                 // diffusion operator -> (comp_i, comp_j)
@@ -331,7 +339,7 @@ impl SteadyBase for SteadyMassFlow {
                         diff_drv_ids.push((diff_id, conc_j_id));
                     }
                     let oper_adv = OpSclDomAdvectionUnity::new(dom_id, vel_id, conc_id);
-                    let oper_supg = OpSclDomSupgSteadyUnity::new(dom_id, tau_diff_id, vel_id, msrc_id, conc_id, diff_drv_ids);
+                    let oper_supg = OpSclDomSupgSteadyUnity::new(dom_id, tau_diff_id, vel_id, mprd_id, msrc_id, conc_id, diff_drv_ids);
                     self.oper_itr_madv.push((oper_adv, oper_supg));
                 }
             }
@@ -457,6 +465,9 @@ impl SteadyBase for SteadyMassFlow {
         }
 
         // assemble mass internal data
+        for oper_prd in &self.oper_itr_mprd {
+            oper_prd.apply(vars, a_triplet, b_vec, 0.0, 1.0);
+        }
         for oper_src in &self.oper_itr_msrc {
             oper_src.apply(vars, a_triplet, b_vec, 0.0, 1.0);
         }

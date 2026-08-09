@@ -16,6 +16,7 @@ pub struct SteadyHeatMass {
     pub itr_hdom: Vec<usize>,            // dom id
     pub itr_temp: HashMap<usize, usize>, // temperature (unknown)
     pub itr_cond: HashMap<usize, usize>, // thermal conductivity
+    pub itr_hprd: HashMap<usize, usize>, // heat production coefficient
     pub itr_hsrc: HashMap<usize, usize>, // heat source
 
     // boundary data
@@ -34,7 +35,7 @@ pub struct SteadyHeatMass {
     pub hres_htrn: HashMap<usize, usize>, // heat transfer coefficient
 
     // operators
-    pub oper_itr_heat: Vec<(OpSclDomDiffusion, OpSclDomSource)>,
+    pub oper_itr_heat: Vec<(OpSclDomDiffusion, OpSclDomProduction, OpSclDomSource)>,
     pub oper_bnd_temp: Vec<OpSclBndDirichlet>,
     pub oper_bnd_hflx: Vec<OpSclBndNeumann>,
     pub oper_bnd_htrn: Vec<OpSclBndTransfer>,
@@ -50,6 +51,7 @@ pub struct SteadyHeatMass {
     pub itr_mdom: Vec<usize>,             // dom id
     pub itr_conc: Vec<HashMap<usize, usize>>, // concentration (unknown)
     pub itr_diff: Vec<HashMap<usize, HashMap<usize, usize>>>,  // diffusion coefficient
+    pub itr_mprd: Vec<HashMap<usize, usize>>, // mass production coefficient
     pub itr_msrc: Vec<HashMap<usize, usize>>, // mass source
 
     // boundary data
@@ -69,6 +71,7 @@ pub struct SteadyHeatMass {
 
     // operators
     pub oper_itr_diff: Vec<OpSclDomDiffusion>,
+    pub oper_itr_mprd: Vec<OpSclDomProduction>,
     pub oper_itr_msrc: Vec<OpSclDomSource>,
     pub oper_bnd_conc: Vec<OpSclBndDirichlet>,
     pub oper_bnd_mflx: Vec<OpSclBndNeumann>,
@@ -86,6 +89,7 @@ impl SteadyHeatMass {
         phys.num_comp = num_comp;
         phys.itr_conc = vec![HashMap::new(); num_comp];
         phys.itr_diff = vec![HashMap::new(); num_comp];
+        phys.itr_mprd = vec![HashMap::new(); num_comp];
         phys.itr_msrc = vec![HashMap::new(); num_comp];
         phys.conc_bnd = vec![Vec::new(); num_comp];
         phys.conc_conc = vec![HashMap::new(); num_comp];
@@ -103,10 +107,11 @@ impl SteadyHeatMass {
         phys
     }
 
-    pub fn add_heat_dom(&mut self, dom_id: usize, temp_id: usize, cond_id: usize, hsrc_id: usize) {
+    pub fn add_heat_dom(&mut self, dom_id: usize, temp_id: usize, cond_id: usize, hprd_id: usize, hsrc_id: usize) {
         self.itr_hdom.push(dom_id);
         self.itr_temp.insert(dom_id, temp_id);
         self.itr_cond.insert(dom_id, cond_id);
+        self.itr_hprd.insert(dom_id, hprd_id);
         self.itr_hsrc.insert(dom_id, hsrc_id);
     }
 
@@ -135,12 +140,13 @@ impl SteadyHeatMass {
         self.hres_htrn.insert(itf_id, htrn_id);
     }
 
-    pub fn add_mass_dom(&mut self, comp_i: usize, dom_id: usize, conc_id: usize, diff_ids: HashMap<usize, usize>, msrc_id: usize) {
+    pub fn add_mass_dom(&mut self, comp_i: usize, dom_id: usize, conc_id: usize, diff_ids: HashMap<usize, usize>, mprd_id: usize, msrc_id: usize) {
         if !self.itr_mdom.contains(&dom_id) {
             self.itr_mdom.push(dom_id);
         }
         self.itr_conc[comp_i].insert(dom_id, conc_id);
         self.itr_diff[comp_i].insert(dom_id, diff_ids);
+        self.itr_mprd[comp_i].insert(dom_id, mprd_id);
         self.itr_msrc[comp_i].insert(dom_id, msrc_id);
     }
 
@@ -280,10 +286,12 @@ impl SteadyBase for SteadyHeatMass {
         for &dom_id in &self.itr_hdom {
             let temp_id = self.itr_temp[&dom_id];
             let cond_id = self.itr_cond[&dom_id];
+            let hprd_id = self.itr_hprd[&dom_id];
             let hsrc_id = self.itr_hsrc[&dom_id];
             let oper_cond = OpSclDomDiffusion::new(dom_id, cond_id, temp_id, temp_id);
+            let oper_prd = OpSclDomProduction::new(dom_id, hprd_id, temp_id);
             let oper_src = OpSclDomSource::new(dom_id, hsrc_id, temp_id);
-            self.oper_itr_heat.push((oper_cond, oper_src));
+            self.oper_itr_heat.push((oper_cond, oper_prd, oper_src));
         }
 
         // heat boundary temperature operator
@@ -334,11 +342,16 @@ impl SteadyBase for SteadyHeatMass {
         // mass internal operators
         for comp_i in 0..self.num_comp {
             for &dom_id in &self.itr_mdom {
+                // production and source operators -> comp_i
                 let conc_id = self.itr_conc[comp_i][&dom_id];
+                let mprd_id = self.itr_mprd[comp_i][&dom_id];
                 let msrc_id = self.itr_msrc[comp_i][&dom_id];
+                let oper_prd = OpSclDomProduction::new(dom_id, mprd_id, conc_id);
                 let oper_src = OpSclDomSource::new(dom_id, msrc_id, conc_id);
+                self.oper_itr_mprd.push(oper_prd);
                 self.oper_itr_msrc.push(oper_src);
 
+                // diffusion operator -> (comp_i, comp_j)
                 for (&comp_j, &diff_id) in &self.itr_diff[comp_i][&dom_id] {
                     let conc_j_id = self.itr_conc[comp_j][&dom_id];
                     let oper_diff = OpSclDomDiffusion::new(dom_id, diff_id, conc_id, conc_j_id);
@@ -391,12 +404,16 @@ impl SteadyBase for SteadyHeatMass {
 
     fn assemble_matrix(&self, vars: &Variables, a_triplet: &mut Vec<Triplet<usize, usize, f64>>, b_vec: &mut Col<f64>) {
         // assemble heat internal data
-        for (oper_cond, oper_src) in &self.oper_itr_heat {
+        for (oper_cond, oper_prd, oper_src) in &self.oper_itr_heat {
             oper_cond.apply(vars, a_triplet, b_vec, 0.0, 1.0);
+            oper_prd.apply(vars, a_triplet, b_vec, 0.0, 1.0);
             oper_src.apply(vars, a_triplet, b_vec, 0.0, 1.0);
         }
 
         // assemble mass internal data
+        for oper_prd in &self.oper_itr_mprd {
+            oper_prd.apply(vars, a_triplet, b_vec, 0.0, 1.0);
+        }
         for oper_src in &self.oper_itr_msrc {
             oper_src.apply(vars, a_triplet, b_vec, 0.0, 1.0);
         }

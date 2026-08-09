@@ -81,6 +81,7 @@ are variants whose weighting coefficient is fixed at one.
 - opscl_dom_div                : adds velocity divergence to the continuity equation
 - opscl_dom_pspg_steady        : adds steady PSPG stabilization to the continuity equation
 - opscl_dom_pspg_time          : adds transient PSPG stabilization to the continuity equation
+- opscl_dom_prod               : adds a production term (s * u) to a scalar transport equation
 - opscl_dom_src                : adds a source to a scalar transport equation
 - opscl_dom_supg_steady        : adds steady SUPG stabilization to weighted scalar transport
 - opscl_dom_supg_steady_unity  : adds steady SUPG stabilization with unit weight

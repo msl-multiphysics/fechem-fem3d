@@ -14,6 +14,7 @@ pub mod opscl_dom_supg_steady_unity;
 pub mod opscl_dom_supg_time;
 pub mod opscl_dom_supg_time_unity;
 pub mod opscl_dom_diff;
+pub mod opscl_dom_prod;
 pub mod opscl_dom_src;
 pub mod opscl_dom_time;
 pub mod opscl_dom_time_unity;

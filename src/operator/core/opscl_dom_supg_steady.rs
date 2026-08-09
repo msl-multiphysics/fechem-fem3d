@@ -11,6 +11,7 @@ pub struct OpSclDomSupgSteady {
     // scalars
     pub wgt_id: usize, // weighting scalar
     pub tau_diff_id: usize, // effective diffusion coefficient used in tau
+    pub prd_id: usize, // production coefficient
     pub src_id: usize, // source scalar
     pub unk_id: usize, // unknown scalar
     pub diff_drv_ids: Vec<(usize, usize)>, // (diffusion coefficient, driving scalar)
@@ -20,14 +21,16 @@ pub struct OpSclDomSupgSteady {
 }
 
 impl OpSclDomSupgSteady {
-    pub fn new(dom_id: usize, wgt_id: usize, tau_diff_id: usize, vel_id: usize, src_id: usize, unk_id: usize, diff_drv_ids: Vec<(usize, usize)>) -> OpSclDomSupgSteady {
+    pub fn new(dom_id: usize, wgt_id: usize, tau_diff_id: usize, vel_id: usize, prd_id: usize, src_id: usize, unk_id: usize, diff_drv_ids: Vec<(usize, usize)>) -> OpSclDomSupgSteady {
         // adds steady SUPG stabilization to a scalar transport equation
         // m_i * dc_i/dt = -m_i * v . grad(c_i) + div(sum_j(D_ij * grad(c_j))) + R_i
+        // R_i = s_i * c_i + R_i^src
         //
         // wgt - weighting scalar (m_i)
         // tau_diff - effective diffusion coefficient used in tau (normally D_ii)
         // vel - velocity vector (v)
-        // src - source scalar (R_i)
+        // prd - production coefficient (s_i)
+        // src - source scalar (R_i^src)
         // unk - unknown scalar (c_i)
         // diff_drv_ids - (D_ij, c_j) pairs in the diffusive flux
         // non-conservative / convective residual
@@ -38,6 +41,7 @@ impl OpSclDomSupgSteady {
         oper_supg.wgt_id = wgt_id;
         oper_supg.tau_diff_id = tau_diff_id;
         oper_supg.vel_id = vel_id;
+        oper_supg.prd_id = prd_id;
         oper_supg.src_id = src_id;
         oper_supg.unk_id = unk_id;
         oper_supg.diff_drv_ids = diff_drv_ids;
@@ -84,6 +88,7 @@ impl OperatorBase for OpSclDomSupgSteady {
         let itgdom = &vars.itg_dom[self.dom_id];
         let wgt_scl = &vars.scl_dom[self.wgt_id];
         let tau_diff_scl = &vars.scl_dom[self.tau_diff_id];
+        let prd_scl = &vars.scl_dom[self.prd_id];
         let src_scl = &vars.scl_dom[self.src_id];
         let unk_scl = &vars.scl_dom[self.unk_id];
         let vel_vec = &vars.vec_dom[self.vel_id];
@@ -95,12 +100,14 @@ impl OperatorBase for OpSclDomSupgSteady {
             // initialize local matrices and vector
             let num_node = dom.elem_node[eid];
             let mut adv_loc = vec![vec![0.0; num_node]; num_node];
+            let mut prd_loc = vec![vec![0.0; num_node]; num_node];
             let mut diff_loc = vec![vec![vec![0.0; num_node]; num_node]; self.diff_drv_ids.len()];
             let mut b_loc = vec![0.0; num_node];
 
             // get quadrature point data
             let num_quad = itgdom.num_quad[eid];
             let quad_w = &itgdom.quad_w[eid];
+            let quad_n = &itgdom.quad_n[eid];
             let quad_gnx = &itgdom.quad_gnx[eid];
             let quad_gny = &itgdom.quad_gny[eid];
             let quad_gnz = &itgdom.quad_gnz[eid];
@@ -111,6 +118,7 @@ impl OperatorBase for OpSclDomSupgSteady {
             for qid in 0..num_quad {
                 let wgt = wgt_scl.compute_quad(vars, eid, qid, t);
                 let tau_diff = tau_diff_scl.compute_quad(vars, eid, qid, t);
+                let prd = prd_scl.compute_quad(vars, eid, qid, t);
                 let src = src_scl.compute_quad(vars, eid, qid, t);
                 let (vel_x, vel_y, vel_z) = vel_vec.compute_quad(vars, eid, qid, t);  // lag the velocity by 1 iteration
                 let tau = self.compute_tau(wgt, tau_diff, vel_x, vel_y, vel_z, &jac_met[qid]);
@@ -122,6 +130,8 @@ impl OperatorBase for OpSclDomSupgSteady {
                         let vel_grad_j = vel_x * quad_gnx[qid][j] + vel_y * quad_gny[qid][j] + vel_z * quad_gnz[qid][j];
                         // convective residual: m * v . grad(c)
                         adv_loc[v][j] += coeff * vel_grad_v * wgt * vel_grad_j;
+                        // production residual: s * c
+                        prd_loc[v][j] += coeff * vel_grad_v * prd * quad_n[qid][j];
                     }
                     b_loc[v] += coeff * vel_grad_v * src;
                 }
@@ -152,10 +162,11 @@ impl OperatorBase for OpSclDomSupgSteady {
                     (self.unk_id, nid_v)
                 };
 
-                // add advection and diffusion matrices
+                // add advection, production, and diffusion matrices
                 for j in 0..num_node {
                     let nid_j = node_id[j];
                     self.add_a_scldom(vars, a_triplet, row_scl, row_nid, self.unk_id, nid_j, adv_loc[v][j]);
+                    self.add_a_scldom(vars, a_triplet, row_scl, row_nid, self.unk_id, nid_j, prd_loc[v][j]);
                     for (did, &(_, drv_id)) in self.diff_drv_ids.iter().enumerate() {
                         self.add_a_scldom(vars, a_triplet, row_scl, row_nid, drv_id, nid_j, diff_loc[did][v][j]);
                     }

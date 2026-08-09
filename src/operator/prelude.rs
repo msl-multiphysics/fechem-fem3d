@@ -17,6 +17,7 @@ pub use super::core::opscl_dom_supg_steady_unity::*;
 pub use super::core::opscl_dom_supg_time::*;
 pub use super::core::opscl_dom_supg_time_unity::*;
 pub use super::core::opscl_dom_diff::*;
+pub use super::core::opscl_dom_prod::*;
 pub use super::core::opscl_dom_src::*;
 pub use super::core::opscl_dom_time::*;
 pub use super::core::opscl_dom_time_unity::*;

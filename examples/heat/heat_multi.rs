@@ -76,9 +76,14 @@ fn main() -> Result<(), FEChemError> {
     let cond_m = vars.add_scldom_con(dom_m, 0.5, "".to_string())?;  // thermal conductivity
     let cond_l = vars.add_scldom_con(dom_l, 1.0, "".to_string())?;  // thermal conductivity
     let cond_u = vars.add_scldom_con(dom_u, 1.0, "".to_string())?;  // thermal conductivity
-    let hsrc_m = vars.add_scldom_con(dom_m, 0.0, "".to_string())?;  // heat source (positive if source; negative if sink)
-    let hsrc_l = vars.add_scldom_con(dom_l, -500.0, "".to_string())?;  // heat source (positive if source; negative if sink)
-    let hsrc_u = vars.add_scldom_con(dom_u, 500.0, "".to_string())?;  // heat source (positive if source; negative if sink)
+    // heat production is multiplied by the temperature; heat source adds the source directly
+    // use heat source by default; use heat production (or both) if heat source does not converge
+    let hprd_m = vars.add_scldom_con(dom_m, 0.0, "".to_string())?;  // heat production (s * T; positive if source; negative if sink)
+    let hprd_l = vars.add_scldom_con(dom_l, 0.0, "".to_string())?;  // heat production (s * T; positive if source; negative if sink)
+    let hprd_u = vars.add_scldom_con(dom_u, 0.0, "".to_string())?;  // heat production (s * T; positive if source; negative if sink)
+    let hsrc_m = vars.add_scldom_con(dom_m, 0.0, "".to_string())?;  // heat source (Q; positive if source; negative if sink)
+    let hsrc_l = vars.add_scldom_con(dom_l, -500.0, "".to_string())?;  // heat source (Q; positive if source; negative if sink)
+    let hsrc_u = vars.add_scldom_con(dom_u, 500.0, "".to_string())?;  // heat source (Q; positive if source; negative if sink)
 
     // constant boundary scalars
     // arguments: boundary, value, output_file
@@ -98,9 +103,9 @@ fn main() -> Result<(), FEChemError> {
     // add_cont_itf - register continuity interface
     // add_hres_itf - register contact resistance interface
     let mut phys = SteadyHeat::new();
-    phys.add_heat_dom(dom_m, temp_m, cond_m, hsrc_m);  // arguments: domain, T, k, Q
-    phys.add_heat_dom(dom_l, temp_l, cond_l, hsrc_l);  // arguments: domain, T, k, Q
-    phys.add_heat_dom(dom_u, temp_u, cond_u, hsrc_u);  // arguments: domain, T, k, Q
+    phys.add_heat_dom(dom_m, temp_m, cond_m, hprd_m, hsrc_m);  // arguments: domain, T, k, s, Q
+    phys.add_heat_dom(dom_l, temp_l, cond_l, hprd_l, hsrc_l);  // arguments: domain, T, k, s, Q
+    phys.add_heat_dom(dom_u, temp_u, cond_u, hprd_u, hsrc_u);  // arguments: domain, T, k, s, Q
     phys.add_temp_bnd(bnd_l, temp_bnd_l);  // arguments: boundary, T
     phys.add_temp_bnd(bnd_m1, temp_bnd_m1);  // arguments: boundary, T
     phys.add_temp_bnd(bnd_u, temp_bnd_u);  // arguments: boundary, T

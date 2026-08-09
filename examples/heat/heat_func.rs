@@ -66,7 +66,10 @@ fn main() -> Result<(), FEChemError> {
     let cond_func = |_t: f64, scl: &[f64]| 0.1 + 0.3 * scl[0];  // scl[0] is T
     let hsrc_func = |_t: f64, scl: &[f64]| -(200.0 + 0.5 * scl[0]);
     let cond = vars.add_scldom_fun(dom, Box::new(cond_func), vec![temp], "".to_string())?;  // scalar_ids[0] is also T
-    let hsrc = vars.add_scldom_fun(dom, Box::new(hsrc_func), vec![temp], "".to_string())?;
+    // heat production is multiplied by the temperature; heat source adds the source directly
+    // use heat source by default; use heat production (or both) if heat source does not converge
+    let hprd = vars.add_scldom_con(dom, 0.0, "".to_string())?;  // heat production (s * T; positive if source; negative if sink)
+    let hsrc = vars.add_scldom_fun(dom, Box::new(hsrc_func), vec![temp], "".to_string())?;  // heat source (Q; positive if source; negative if sink)
 
     // non-constant boundary scalars
     // arguments: boundary, value_func, scalar_ids, output_file
@@ -86,7 +89,7 @@ fn main() -> Result<(), FEChemError> {
     // add_hflx_bnd - register boundary with heat flux
     // add_temp_bnd - register boundary with temperature
     let mut phys = SteadyHeat::new();
-    phys.add_heat_dom(dom, temp, cond, hsrc);  // arguments: domain, T, k, Q
+    phys.add_heat_dom(dom, temp, cond, hprd, hsrc);  // arguments: domain, T, k, s, Q
     phys.add_hflx_bnd(bnd_l, hflx_l);  // arguments: boundary, q
     phys.add_temp_bnd(bnd_r, temp_r);  // arguments: boundary, T
     phys.add_hflx_bnd(bnd_f, hflx_f);  // arguments: boundary, q

@@ -85,7 +85,10 @@ fn main() -> Result<(), FEChemError> {
     let vlcp_func = |_t: f64, scl: &[f64]| 1000.0 * (1.0 - 0.001 * (scl[0] - 300.0)) * 0.1;  // scl[0] is T
     let vlcp = vars.add_scldom_fun(dom, Box::new(vlcp_func), vec![temp], "".to_string())?;  // volumetric heat capacity (rho * cp); scalar_ids[0] is also T
     let cond = vars.add_scldom_con(dom, 0.1, "".to_string())?;  // thermal conductivity
-    let hsrc = vars.add_scldom_con(dom, 0.0, "".to_string())?;  // heat source (positive if source; negative if sink)
+    // heat production is multiplied by the temperature; heat source adds the source directly
+    // use heat source by default; use heat production (or both) if heat source does not converge
+    let hprd = vars.add_scldom_con(dom, 0.0, "".to_string())?;  // heat production (s * T; positive if source; negative if sink)
+    let hsrc = vars.add_scldom_con(dom, 0.0, "".to_string())?;  // heat source (Q; positive if source; negative if sink)
 
     // constant boundary scalars
     // arguments: boundary, value, output_file
@@ -137,7 +140,7 @@ fn main() -> Result<(), FEChemError> {
     // add_vel_bnd - register boundary with velocity
     // set_pres_ref - set reference pressure at a point
     let mut phys = SteadyHeatFlow::new();
-    phys.add_heat_dom(dom, temp, vlcp, cond, hsrc);  // arguments: domain, T, rho*cp, k, Q
+    phys.add_heat_dom(dom, temp, vlcp, cond, hprd, hsrc);  // arguments: domain, T, rho*cp, k, s, Q
     phys.add_temp_bnd(bnd_l, temp_l);  // arguments: boundary, T
     phys.add_temp_bnd(bnd_r, temp_r);  // arguments: boundary, T
     phys.add_hflx_bnd(bnd_f, hflx_f);  // arguments: boundary, q

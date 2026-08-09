@@ -110,9 +110,14 @@ fn main() -> Result<(), FEChemError> {
     let cond_c = vars.add_scldom_con(dom_c, 0.1, "".to_string())?;  // thermal conductivity
     let cond_b = vars.add_scldom_con(dom_b, 1.0, "".to_string())?;  // thermal conductivity
     let cond_t = vars.add_scldom_con(dom_t, 1.0, "".to_string())?;  // thermal conductivity
-    let hsrc_c = vars.add_scldom_con(dom_c, 0.0, "".to_string())?;  // heat source (positive if source; negative if sink)
-    let hsrc_b = vars.add_scldom_con(dom_b, 200.0, "".to_string())?;  // heat source
-    let hsrc_t = vars.add_scldom_con(dom_t, 200.0, "".to_string())?;  // heat source
+    // heat production is multiplied by the temperature; heat source adds the source directly
+    // use heat source by default; use heat production (or both) if heat source does not converge
+    let hprd_c = vars.add_scldom_con(dom_c, 0.0, "".to_string())?;  // heat production (s * T; positive if source; negative if sink)
+    let hprd_b = vars.add_scldom_con(dom_b, 0.0, "".to_string())?;  // heat production (s * T; positive if source; negative if sink)
+    let hprd_t = vars.add_scldom_con(dom_t, 0.0, "".to_string())?;  // heat production (s * T; positive if source; negative if sink)
+    let hsrc_c = vars.add_scldom_con(dom_c, 0.0, "".to_string())?;  // heat source (Q; positive if source; negative if sink)
+    let hsrc_b = vars.add_scldom_con(dom_b, 200.0, "".to_string())?;  // heat source (Q; positive if source; negative if sink)
+    let hsrc_t = vars.add_scldom_con(dom_t, 200.0, "".to_string())?;  // heat source (Q; positive if source; negative if sink)
 
     // constant boundary scalars
     // arguments: boundary, value, output_file
@@ -163,9 +168,9 @@ fn main() -> Result<(), FEChemError> {
     // add_vel_bnd - register boundary with velocity
     // add_pres_bnd - register boundary with pressure
     let mut phys = SteadyHeatFlow::new();
-    phys.add_heat_dom(dom_c, temp_c, vlcp_c, cond_c, hsrc_c);  // arguments: domain, T, rho*cp, k, Q
-    phys.add_heat_dom(dom_b, temp_b, vlcp_b, cond_b, hsrc_b);  // arguments: domain, T, rho*cp, k, Q
-    phys.add_heat_dom(dom_t, temp_t, vlcp_t, cond_t, hsrc_t);  // arguments: domain, T, rho*cp, k, Q
+    phys.add_heat_dom(dom_c, temp_c, vlcp_c, cond_c, hprd_c, hsrc_c);  // arguments: domain, T, rho*cp, k, s, Q
+    phys.add_heat_dom(dom_b, temp_b, vlcp_b, cond_b, hprd_b, hsrc_b);  // arguments: domain, T, rho*cp, k, s, Q
+    phys.add_heat_dom(dom_t, temp_t, vlcp_t, cond_t, hprd_t, hsrc_t);  // arguments: domain, T, rho*cp, k, s, Q
     phys.add_temp_bnd(bnd_i, temp_i);  // arguments: boundary, T
     phys.add_hout_bnd(bnd_o);  // arguments: boundary
     phys.add_temp_bnd(bnd_bs, temp_bs);  // arguments: boundary, T

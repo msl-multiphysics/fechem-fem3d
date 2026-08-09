@@ -116,7 +116,10 @@ fn main() -> Result<(), FEChemError> {
     // arguments: domain, value, output_file
     let vlcp = vars.add_scldom_con(dom, 1000.0 * 0.1, "".to_string())?;  // volumetric heat capacity (rho * cp)
     let cond = vars.add_scldom_con(dom, 0.1, "".to_string())?;  // thermal conductivity
-    let hsrc = vars.add_scldom_con(dom, -100.0, "".to_string())?;  // heat source (positive if source; negative if sink)
+    // heat production is multiplied by the temperature; heat source adds the source directly
+    // use heat source by default; use heat production (or both) if heat source does not converge
+    let hprd = vars.add_scldom_con(dom, 0.0, "".to_string())?;  // heat production (s * T; positive if source; negative if sink)
+    let hsrc = vars.add_scldom_con(dom, -100.0, "".to_string())?;  // heat source (Q; positive if source; negative if sink)
 
     // constant boundary scalars
     // arguments: boundary, value, output_file
@@ -157,6 +160,10 @@ fn main() -> Result<(), FEChemError> {
     };  // scl[0] is c_A; scl[1] is T
     let msrc_a = vars.add_scldom_fun(dom, Box::new(msrc_a_func), vec![conc_a, temp], "".to_string())?;  // reaction rate R_A
     let msrc_b = vars.add_scldom_fun(dom, Box::new(msrc_b_func), vec![conc_a, temp], "".to_string())?;  // reaction rate R_B
+    // mass production is multiplied by the concentration; mass source adds the source directly
+    // use mass source by default; use mass production (or both) if mass source does not converge
+    let mprd_a = vars.add_scldom_con(dom, 0.0, "".to_string())?;  // mass production (s * c; positive if source; negative if sink)
+    let mprd_b = vars.add_scldom_con(dom, 0.0, "".to_string())?;  // mass production (s * c; positive if source; negative if sink)
 
     // constant boundary scalars
     let conc_a_l = vars.add_sclbnd_con(bnd_l, 1.0, "".to_string())?;  // concentration
@@ -211,15 +218,15 @@ fn main() -> Result<(), FEChemError> {
     // add_vel_bnd - register boundary with velocity
     // set_pres_ref - set reference pressure at a point
     let mut phys = SteadyHeatMassFlow::new(2);
-    phys.add_heat_dom(dom, temp, vlcp, cond, hsrc);  // arguments: domain, T, rho*cp, k, Q
+    phys.add_heat_dom(dom, temp, vlcp, cond, hprd, hsrc);  // arguments: domain, T, rho*cp, k, s, Q
     phys.add_temp_bnd(bnd_l, temp_l);  // arguments: boundary, T
     phys.add_temp_bnd(bnd_r, temp_r);  // arguments: boundary, T
     phys.add_temp_bnd(bnd_f, temp_f);  // arguments: boundary, T
     phys.add_temp_bnd(bnd_k, temp_k);  // arguments: boundary, T
     phys.add_temp_bnd(bnd_b, temp_b);  // arguments: boundary, T
     phys.add_temp_bnd(bnd_t, temp_t);  // arguments: boundary, T
-    phys.add_mass_dom(0, dom, conc_a, diff_a, msrc_a);  // arguments: component, domain, conc, diff, msrc
-    phys.add_mass_dom(1, dom, conc_b, diff_b, msrc_b);  // arguments: component, domain, conc, diff, msrc
+    phys.add_mass_dom(0, dom, conc_a, diff_a, mprd_a, msrc_a);  // arguments: component, domain, conc, diff, mprd, msrc
+    phys.add_mass_dom(1, dom, conc_b, diff_b, mprd_b, msrc_b);  // arguments: component, domain, conc, diff, mprd, msrc
     phys.add_conc_bnd(0, bnd_l, conc_a_l);  // arguments: component, boundary, conc
     phys.add_conc_bnd(1, bnd_l, conc_b_l);  // arguments: component, boundary, conc
     phys.add_conc_bnd(0, bnd_r, conc_a_r);  // arguments: component, boundary, conc

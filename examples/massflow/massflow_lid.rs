@@ -113,6 +113,10 @@ fn main() -> Result<(), FEChemError> {
     let msrc_b_func = |_t: f64, scl: &[f64]| 1.0e-4 * scl[0];  // scl[0] is c_A
     let msrc_a = vars.add_scldom_fun(dom, Box::new(msrc_a_func), vec![conc_a], "".to_string())?;  // reaction rate R_A
     let msrc_b = vars.add_scldom_fun(dom, Box::new(msrc_b_func), vec![conc_a], "".to_string())?;  // reaction rate R_B
+    // mass production is multiplied by the concentration; mass source adds the source directly
+    // use mass source by default; use mass production (or both) if mass source does not converge
+    let mprd_a = vars.add_scldom_con(dom, 0.0, "".to_string())?;  // mass production (s * c; positive if source; negative if sink)
+    let mprd_b = vars.add_scldom_con(dom, 0.0, "".to_string())?;  // mass production (s * c; positive if source; negative if sink)
 
     // constant boundary scalars
     // arguments: boundary, value, output_file
@@ -166,8 +170,8 @@ fn main() -> Result<(), FEChemError> {
     // add_vel_bnd - register boundary with velocity
     // set_pres_ref - set reference pressure at a point
     let mut phys = SteadyMassFlow::new(2);
-    phys.add_mass_dom(0, dom, conc_a, diff_a, msrc_a);  // arguments: component, domain, conc, diff, msrc
-    phys.add_mass_dom(1, dom, conc_b, diff_b, msrc_b);  // arguments: component, domain, conc, diff, msrc
+    phys.add_mass_dom(0, dom, conc_a, diff_a, mprd_a, msrc_a);  // arguments: component, domain, conc, diff, mprd, msrc
+    phys.add_mass_dom(1, dom, conc_b, diff_b, mprd_b, msrc_b);  // arguments: component, domain, conc, diff, mprd, msrc
     phys.add_conc_bnd(0, bnd_l, conc_a_l);  // arguments: component, boundary, conc
     phys.add_conc_bnd(1, bnd_l, conc_b_l);  // arguments: component, boundary, conc
     phys.add_conc_bnd(0, bnd_r, conc_a_r);  // arguments: component, boundary, conc

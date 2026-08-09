@@ -34,7 +34,8 @@ Heat Transfer
 - heat_time.rs  : transient heat transfer simulation
 
 Mass Transfer
-- mass_react.rs : steady-state diffusion-reaction system
+- mass_src.rs  : steady-state diffusion-reaction with source on b
+- mass_prod.rs : steady-state diffusion-reaction with production on A
 
 Momentum Transfer
 - flow_channel.rs : flow through a Z-shaped channel

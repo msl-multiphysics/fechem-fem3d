@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "fechem_fem3d"
-version = "0.0.3"
+version = "0.1.0"
 dependencies = [
  "faer",
  "faer_gmres",

@@ -59,7 +59,10 @@ fn main() -> Result<(), FEChemError> {
     // constant domain scalars
     // arguments: domain, value, output_file
     let cond = vars.add_scldom_con(dom, 1.0, "".to_string())?;  // thermal conductivity
-    let hsrc = vars.add_scldom_con(dom, -500.0, "".to_string())?;  // heat source (positive if source; negative if sink)
+    // heat production is multiplied by the temperature; heat source adds the source directly
+    // use heat source by default; use heat production (or both) if heat source does not converge
+    let hprd = vars.add_scldom_con(dom, 0.0, "".to_string())?;  // heat production (s * T; positive if source; negative if sink)
+    let hsrc = vars.add_scldom_con(dom, -500.0, "".to_string())?;  // heat source (Q; positive if source; negative if sink)
 
     // constant boundary scalars
     // arguments: boundary, value, output_file
@@ -75,7 +78,7 @@ fn main() -> Result<(), FEChemError> {
     // add_hflx_bnd - register boundary with heat flux
     // add_temp_bnd - register boundary with temperature
     let mut phys = SteadyHeat::new();
-    phys.add_heat_dom(dom, temp, cond, hsrc);    // arguments: domain, T, k, Q
+    phys.add_heat_dom(dom, temp, cond, hprd, hsrc);  // arguments: domain, T, k, s, Q
     phys.add_hflx_bnd(bnd_l, hflx_l);  // arguments: boundary, q
     phys.add_temp_bnd(bnd_r, temp_r);  // arguments: boundary, T
     phys.add_hflx_bnd(bnd_f, hflx_f);  // arguments: boundary, q

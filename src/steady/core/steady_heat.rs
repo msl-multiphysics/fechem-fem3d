@@ -14,6 +14,7 @@ pub struct SteadyHeat {
     pub itr_dom: Vec<usize>,             // dom id
     pub itr_temp: HashMap<usize, usize>, // temperature (unknown)
     pub itr_cond: HashMap<usize, usize>, // thermal conductivity
+    pub itr_hprd: HashMap<usize, usize>, // heat production coefficient
     pub itr_hsrc: HashMap<usize, usize>, // heat source
 
     // boundary data
@@ -32,7 +33,7 @@ pub struct SteadyHeat {
     pub hres_htrn: HashMap<usize, usize>, // heat transfer coefficient
 
     // operators
-    pub oper_itr: Vec<(OpSclDomDiffusion, OpSclDomSource)>,
+    pub oper_itr: Vec<(OpSclDomDiffusion, OpSclDomProduction, OpSclDomSource)>,
     pub oper_bnd_temp: Vec<OpSclBndDirichlet>,
     pub oper_bnd_hflx: Vec<OpSclBndNeumann>,
     pub oper_bnd_htrn: Vec<OpSclBndTransfer>,
@@ -45,10 +46,11 @@ impl SteadyHeat {
         SteadyHeat::default()
     }
 
-    pub fn add_heat_dom(&mut self, dom_id: usize, temp_id: usize, cond_id: usize, hsrc_id: usize) {
+    pub fn add_heat_dom(&mut self, dom_id: usize, temp_id: usize, cond_id: usize, hprd_id: usize, hsrc_id: usize) {
         self.itr_dom.push(dom_id);
         self.itr_temp.insert(dom_id, temp_id);
         self.itr_cond.insert(dom_id, cond_id);
+        self.itr_hprd.insert(dom_id, hprd_id);
         self.itr_hsrc.insert(dom_id, hsrc_id);
     }
 
@@ -134,10 +136,12 @@ impl SteadyBase for SteadyHeat {
         for &dom_id in &self.itr_dom {
             let temp_id = self.itr_temp[&dom_id];
             let cond_id = self.itr_cond[&dom_id];
+            let hprd_id = self.itr_hprd[&dom_id];
             let hsrc_id = self.itr_hsrc[&dom_id];
             let oper_cond = OpSclDomDiffusion::new(dom_id, cond_id, temp_id, temp_id);
+            let oper_prd = OpSclDomProduction::new(dom_id, hprd_id, temp_id);
             let oper_src = OpSclDomSource::new(dom_id, hsrc_id, temp_id);
-            self.oper_itr.push((oper_cond, oper_src));
+            self.oper_itr.push((oper_cond, oper_prd, oper_src));
         }
 
         // boundary temperature operator
@@ -188,8 +192,9 @@ impl SteadyBase for SteadyHeat {
 
     fn assemble_matrix(&self, vars: &Variables, a_triplet: &mut Vec<Triplet<usize, usize, f64>>, b_vec: &mut Col<f64>) {
         // assemble internal data
-        for (oper_cond, oper_src) in &self.oper_itr {
+        for (oper_cond, oper_prd, oper_src) in &self.oper_itr {
             oper_cond.apply(vars, a_triplet, b_vec, 0.0, 1.0);
+            oper_prd.apply(vars, a_triplet, b_vec, 0.0, 1.0);
             oper_src.apply(vars, a_triplet, b_vec, 0.0, 1.0);
         }
 

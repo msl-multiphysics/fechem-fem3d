@@ -15,6 +15,7 @@ pub struct TransientHeat {
     pub itr_temp: HashMap<usize, usize>, // temperature (unknown)
     pub itr_vlcp: HashMap<usize, usize>, // volumetric heat capacity
     pub itr_cond: HashMap<usize, usize>, // thermal conductivity
+    pub itr_hprd: HashMap<usize, usize>, // heat production coefficient
     pub itr_hsrc: HashMap<usize, usize>, // heat source
     pub itr_vel: HashMap<usize, usize>,  // velocity (constant, function, or prescribed)
 
@@ -35,7 +36,7 @@ pub struct TransientHeat {
     pub hres_htrn: HashMap<usize, usize>, // heat transfer coefficient
 
     // operators
-    pub oper_itr: Vec<(OpSclDomTime, OpSclDomDiffusion, OpSclDomSource)>,
+    pub oper_itr: Vec<(OpSclDomTime, OpSclDomDiffusion, OpSclDomProduction, OpSclDomSource)>,
     pub oper_itr_adv: Vec<(OpSclDomAdvection, OpSclDomSupgSteady, OpSclDomSupgTime)>,
     pub oper_bnd_temp: Vec<OpSclBndDirichlet>,
     pub oper_bnd_hflx: Vec<OpSclBndNeumann>,
@@ -50,11 +51,12 @@ impl TransientHeat {
         TransientHeat::default()
     }
 
-    pub fn add_heat_dom(&mut self, dom_id: usize, temp_id: usize, vlcp_id: usize, cond_id: usize, hsrc_id: usize) {
+    pub fn add_heat_dom(&mut self, dom_id: usize, temp_id: usize, vlcp_id: usize, cond_id: usize, hprd_id: usize, hsrc_id: usize) {
         self.itr_dom.push(dom_id);
         self.itr_temp.insert(dom_id, temp_id);
         self.itr_vlcp.insert(dom_id, vlcp_id);
         self.itr_cond.insert(dom_id, cond_id);
+        self.itr_hprd.insert(dom_id, hprd_id);
         self.itr_hsrc.insert(dom_id, hsrc_id);
     }
 
@@ -150,17 +152,19 @@ impl TransientBase for TransientHeat {
             let temp_id = self.itr_temp[&dom_id];
             let vlcp_id = self.itr_vlcp[&dom_id];
             let cond_id = self.itr_cond[&dom_id];
+            let hprd_id = self.itr_hprd[&dom_id];
             let hsrc_id = self.itr_hsrc[&dom_id];
             let oper_time = OpSclDomTime::new(dom_id, vlcp_id, temp_id); 
             let oper_cond = OpSclDomDiffusion::new(dom_id, cond_id, temp_id, temp_id);
+            let oper_prd = OpSclDomProduction::new(dom_id, hprd_id, temp_id);
             let oper_src = OpSclDomSource::new(dom_id, hsrc_id, temp_id);
-            self.oper_itr.push((oper_time, oper_cond, oper_src));
+            self.oper_itr.push((oper_time, oper_cond, oper_prd, oper_src));
 
             // non-conservative advective heat transport on overlapping heat+flow domains
             if self.itr_vel.contains_key(&dom_id) {
                 let vel_id = self.itr_vel[&dom_id];
                 let oper_adv = OpSclDomAdvection::new(dom_id, vlcp_id, vel_id, temp_id);
-                let oper_supg = OpSclDomSupgSteady::new(dom_id, vlcp_id, cond_id, vel_id, hsrc_id, temp_id, vec![(cond_id, temp_id)]);
+                let oper_supg = OpSclDomSupgSteady::new(dom_id, vlcp_id, cond_id, vel_id, hprd_id, hsrc_id, temp_id, vec![(cond_id, temp_id)]);
                 let oper_supg_time = OpSclDomSupgTime::new(dom_id, vlcp_id, cond_id, vel_id, temp_id);
                 self.oper_itr_adv.push((oper_adv, oper_supg, oper_supg_time));
             }
@@ -225,9 +229,10 @@ impl TransientBase for TransientHeat {
 
     fn assemble_matrix(&self, vars: &Variables, a_triplet: &mut Vec<Triplet<usize, usize, f64>>, b_vec: &mut Col<f64>, t: f64, dt: f64) {
         // assemble internal data
-        for (oper_time, oper_cond, oper_src) in &self.oper_itr {
+        for (oper_time, oper_cond, oper_prd, oper_src) in &self.oper_itr {
             oper_time.apply_time(vars, a_triplet, b_vec, t, dt, 1.0);
             oper_cond.apply(vars, a_triplet, b_vec, t, 1.0);
+            oper_prd.apply(vars, a_triplet, b_vec, t, 1.0);
             oper_src.apply(vars, a_triplet, b_vec, t, 1.0);
         }
         for (oper_adv, oper_supg, oper_supg_time) in &self.oper_itr_adv {
